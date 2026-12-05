@@ -1289,6 +1289,25 @@
                 </div>
 
                 <!-- Payment Methods Section -->
+                <style>
+                    #checkoutPaymentModal .staff-pay-logo-wrap {
+                        border: none !important;
+                        box-shadow: none !important;
+                        background: transparent !important;
+                        padding: 0 !important;
+                        border-radius: 0 !important;
+                        width: 48px !important;
+                        height: 34px !important;
+                    }
+                    #checkoutPaymentModal .staff-pay-logo-img {
+                        border: none !important;
+                        box-shadow: none !important;
+                        background: transparent !important;
+                        max-width: 100%;
+                        max-height: 100%;
+                        object-fit: contain;
+                    }
+                </style>
                 <div>
                     <div class="d-flex align-items-center justify-content-between mb-2">
                         <label class="form-label fw-bold m-0" style="color: #0f172a; font-size: 0.84rem;">Phương thức thanh toán</label>
@@ -1296,7 +1315,7 @@
                     </div>
                     <div class="staff-payment-grid">
                         @foreach([
-                            ['cash',    asset('images/payment-methods/cash.svg'),    'Tiền mặt',            'Thu trực tiếp tại quầy lễ tân', 'Tại quầy', '#f1f5f9', '#475569'],
+                            ['cash',    null,                                        'Tiền mặt',            'Thu trực tiếp tại quầy lễ tân', 'Tại quầy', '#f1f5f9', '#475569'],
                             ['vietqr',  asset('images/payment-methods/vietqr.png'),  'Chuyển khoản VietQR', 'Quét mã QR tất cả ngân hàng', 'Tự động', '#e0f2fe', '#0369a1'],
                             ['momo',    asset('images/payment-methods/momo.png'),    'Ví MoMo',             'Ứng dụng Ví MoMo', 'Ví điện tử', '#fdf2f8', '#be185d'],
                             ['zalopay', asset('images/payment-methods/zalopay.png'), 'Ví ZaloPay',          'Ứng dụng Ví ZaloPay', 'Ví điện tử', '#f0fdf4', '#15803d'],
@@ -1306,7 +1325,29 @@
                             <input type="radio" class="staff-pay-radio" name="staff_payment_method" id="staff_method_{{ $val }}"
                                 value="{{ $val }}" onchange="selectStaffMethod(this)">
                             <div class="staff-pay-logo-wrap">
-                                <img src="{{ $logo }}" alt="{{ $name }}" class="staff-pay-logo-img" onerror="this.style.display='none'">
+                                @if($val === 'cash')
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 32" width="44" height="32" fill="none" aria-hidden="true" style="display: block;">
+                                        <defs>
+                                            <linearGradient id="staffCashFront" x1="2" y1="6" x2="40" y2="29" gradientUnits="userSpaceOnUse">
+                                                <stop offset="0%" stop-color="#10b981"/>
+                                                <stop offset="100%" stop-color="#047857"/>
+                                            </linearGradient>
+                                            <linearGradient id="staffCashBack" x1="6" y1="2" x2="42" y2="24" gradientUnits="userSpaceOnUse">
+                                                <stop offset="0%" stop-color="#34d399"/>
+                                                <stop offset="100%" stop-color="#059669"/>
+                                            </linearGradient>
+                                        </defs>
+                                        <rect x="6" y="2.5" width="36" height="22" rx="4" transform="rotate(4 24 13.5)" fill="url(#staffCashBack)" opacity="0.85"/>
+                                        <rect x="2" y="7" width="37" height="22.5" rx="4" fill="url(#staffCashFront)"/>
+                                        <rect x="5" y="10" width="31" height="16.5" rx="2.2" stroke="#ecfdf5" stroke-opacity="0.55" stroke-width="1.1"/>
+                                        <circle cx="20.5" cy="18.25" r="5.4" fill="#ecfdf5"/>
+                                        <text x="20.5" y="21.2" text-anchor="middle" fill="#047857" font-family="Inter, Arial, sans-serif" font-size="9.5" font-weight="800">₫</text>
+                                        <circle cx="8.5" cy="13.5" r="1.2" fill="#d1fae5" opacity="0.9"/>
+                                        <circle cx="32.5" cy="23" r="1.2" fill="#d1fae5" opacity="0.9"/>
+                                    </svg>
+                                @else
+                                    <img src="{{ $logo }}" alt="{{ $name }}" class="staff-pay-logo-img" onerror="this.style.display='none'">
+                                @endif
                             </div>
                             <div class="staff-pay-meta">
                                 <div class="staff-pay-name">{{ $name }}</div>
