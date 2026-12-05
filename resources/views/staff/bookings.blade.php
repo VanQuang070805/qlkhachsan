@@ -1190,10 +1190,11 @@
                 <button type="button" class="staff-action-btn staff-action-primary py-2.5" onclick="openWalkinCheckinModal('now')">
                     <i class="bi bi-box-arrow-in-right me-2"></i>Check-in nhận phòng ngay
                 </button>
+            @else
+                <button type="button" class="staff-action-btn staff-action-primary py-2.5" onclick="openWalkinCheckinModal('hold')">
+                    <i class="bi bi-calendar-plus me-2"></i>Tạo đặt phòng tại quầy
+                </button>
             @endif
-            <button type="button" class="staff-action-btn {{ $permissions['bp_checkin_checkout'] ? 'staff-action-secondary' : 'staff-action-primary' }} py-2.5" onclick="openWalkinCheckinModal('hold')">
-                <i class="bi bi-calendar-plus me-2"></i>Tạo đặt phòng tại quầy
-            </button>
         </div>
     </div>
 </aside>
@@ -1375,6 +1376,62 @@
                 <button type="button" class="btn btn-primary px-4 fw-bold" onclick="submitExtendStay()" style="border-radius: 10px; font-size: 0.88rem;">
                     <i class="fa-solid fa-check me-1"></i> Xác nhận gia hạn
                 </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Single-Room Walk-in Check-in Modal (Original Compact Popup) -->
+<div class="modal fade" id="singleWalkinCheckinModal" tabindex="-1" aria-labelledby="singleWalkinCheckinModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 18px; border: 1px solid rgba(0,0,0,0.08); box-shadow: 0 20px 50px rgba(0,0,0,0.15); overflow: hidden; background: #ffffff;">
+            <div class="modal-header d-flex align-items-center justify-content-between px-4 py-3" style="background: #ffffff; border-bottom: 1px solid rgba(0,0,0,0.06);">
+                <div class="window-controls window-controls--modal d-flex align-items-center gap-1" style="pointer-events: none; margin: 0; padding: 0;" aria-hidden="true">
+                    <span class="ctrl-dot ctrl-red"></span>
+                    <span class="ctrl-dot ctrl-yellow"></span>
+                    <span class="ctrl-dot ctrl-green"></span>
+                </div>
+                <h5 class="modal-title fw-bold text-dark m-0 fs-6 text-center flex-grow-1" id="singleWalkinCheckinModalTitle" style="color: #0f172a;">Check-in Khách Vãng Lai</h5>
+                <button type="button" class="btn-close m-0" data-bs-dismiss="modal" aria-label="Đóng" style="font-size: 0.75rem;"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="single-walkin-checkin-form" onsubmit="event.preventDefault(); submitSingleWalkinCheckin();">
+                    <div class="p-3 mb-3" style="background: #f8fafc; border: 1px solid rgba(0,0,0,0.06); border-radius: 12px; font-size: 0.9rem;">
+                        <span class="fw-bold d-block mb-1" style="color: #334155; font-size: 0.85rem;">Các phòng Check-in:</span>
+                        <div id="single-modal-rooms-list" class="mt-2 d-flex flex-wrap gap-2"></div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="single-walkin-name" class="form-label fw-semibold" style="color: #334155; font-size: 0.85rem;">Họ và tên khách hàng <span class="text-danger">*</span></label>
+                        <input type="text" id="single-walkin-name" class="form-control" placeholder="Nguyễn Văn A" required style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
+                    </div>
+                    <div class="mb-3">
+                        <label for="single-walkin-phone" class="form-label fw-semibold" style="color: #334155; font-size: 0.85rem;">Số điện thoại <span class="text-danger">*</span></label>
+                        <input type="tel" id="single-walkin-phone" class="form-control" inputmode="numeric" pattern="0[0-9]{9}" maxlength="10" data-digits-only placeholder="0901234567" required style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
+                    </div>
+                    <div class="mb-3">
+                        <label for="single-walkin-email" class="form-label fw-semibold" style="color: #334155; font-size: 0.85rem;">Email (Không bắt buộc)</label>
+                        <input type="email" id="single-walkin-email" class="form-control" placeholder="nguyenvana@gmail.com" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6 col-6">
+                            <label for="single-walkin-adults" class="form-label fw-semibold" style="color: #334155; font-size: 0.85rem;">Số người lớn <span class="text-danger">*</span></label>
+                            <input type="number" id="single-walkin-adults" class="form-control" inputmode="numeric" step="1" value="1" min="1" required style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
+                        </div>
+                        <div class="col-md-6 col-6">
+                            <label for="single-walkin-children" class="form-label fw-semibold" style="color: #334155; font-size: 0.85rem;">Số trẻ em</label>
+                            <input type="number" id="single-walkin-children" class="form-control" inputmode="numeric" step="1" value="0" min="0" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label for="single-walkin-checkout" class="form-label fw-semibold" style="color: #334155; font-size: 0.85rem;">Ngày trả phòng <span class="text-danger">*</span></label>
+                        <input type="date" id="single-walkin-checkout" class="form-control" required style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer px-4 py-3 d-flex justify-content-end gap-2" style="background: #f8fafc; border-top: 1px solid rgba(0,0,0,0.06);">
+                <button type="button" class="btn btn-light px-4 fw-medium" data-bs-dismiss="modal" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.1); color: #334155; font-size: 0.88rem;">Hủy</button>
+                <button type="button" id="single-walkin-submit-btn" class="btn btn-primary px-4 fw-bold" onclick="submitSingleWalkinCheckin()" style="border-radius: 10px; font-size: 0.88rem;">Xác nhận</button>
             </div>
         </div>
     </div>
@@ -1946,33 +2003,10 @@
                 <form id="walkin-checkin-form" onsubmit="event.preventDefault(); submitWalkinCheckin();">
                     <input type="hidden" id="walkin-type" value="now">
 
-                    <!-- Khối 1: Hình thức & Lịch lưu trú -->
+                    <!-- Khối 1: Thời gian lưu trú & Số lượng khách -->
                     <div class="wk-section">
-                        @if($permissions['bp_checkin_checkout'])
-                            <div class="wk-section-title">Hình thức phục vụ tại quầy</div>
-                            <div class="wk-mode-grid" role="group" aria-label="Hình thức phục vụ tại quầy">
-                                <button type="button" id="walkin-mode-now" class="wk-mode-card is-active" onclick="setWalkinMode('now')">
-                                    <span class="wk-mode-icon"><i class="bi bi-key-fill"></i></span>
-                                    <span>
-                                        <span class="wk-mode-title">Nhận phòng ngay</span>
-                                        <span class="wk-mode-desc">Khách nhận chìa khóa vào ở luôn (Hỗ trợ 24/7, kể cả sau 18:00)</span>
-                                    </span>
-                                </button>
-                                <button type="button" id="walkin-mode-hold" class="wk-mode-card" onclick="setWalkinMode('hold')">
-                                    <span class="wk-mode-icon"><i class="bi bi-calendar2-check"></i></span>
-                                    <span>
-                                        <span class="wk-mode-title">Giữ phòng chờ nhận</span>
-                                        <span class="wk-mode-desc">Khách đặt giữ chỗ trước tại quầy, đến nhận phòng trước 18:00</span>
-                                    </span>
-                                </button>
-                            </div>
-                            <div id="walkin-after18-notice" class="wk-notice" style="display: none;">
-                                <i class="bi bi-clock-history flex-shrink-0"></i>
-                                <span>Đã qua 18:00: khách đến quầy vẫn đặt và nhận nhiều phòng ngay bình thường (chế độ giữ phòng chờ chỉ áp dụng trước 18:00).</span>
-                            </div>
-                        @else
-                            <div class="wk-section-title">Thời gian lưu trú &amp; Số lượng khách</div>
-                        @endif
+                        <div class="wk-section-title">Thời gian lưu trú &amp; Số lượng khách đoàn</div>
+                        <p class="wk-section-sub">Áp dụng đặt và nhận nhiều phòng ngay tại quầy 24/7 (kể cả sau 18:00).</p>
 
                         <div class="wk-grid-3">
                             <div class="wk-field">
@@ -2813,8 +2847,110 @@
                 showToast('Lỗi hệ thống khi lấy thông tin lịch đặt trước.', 'bg-danger');
             });
         } else {
-            openWalkinCheckinModal('now');
+            openSingleWalkinModal();
         }
+    }
+
+    let isSubmittingSingleWalkin = false;
+
+    function openSingleWalkinModal() {
+        if (!INTERNAL_CAPABILITIES.bp_create_booking || !INTERNAL_CAPABILITIES.bp_checkin_checkout) return;
+        if (!selectedRoomData) {
+            showToast('Vui lòng chọn một phòng trống.', 'bg-danger');
+            return;
+        }
+        if (selectedRoomData.ui_status !== 'available') {
+            showToast('Chỉ có thể check-in phòng đang trống.', 'bg-danger');
+            return;
+        }
+
+        const listEl = document.getElementById('single-modal-rooms-list');
+        if (listEl) {
+            listEl.innerHTML = '';
+            const span = document.createElement('span');
+            span.className = 'badge bg-primary px-3 py-2 fs-6';
+            span.innerText = 'Phòng ' + selectedRoomData.room_number;
+            listEl.appendChild(span);
+        }
+
+        const tomorrowStr = getHanoiTomorrowDateString();
+        const checkoutEl = document.getElementById('single-walkin-checkout');
+        if (checkoutEl) {
+            checkoutEl.min = tomorrowStr;
+            checkoutEl.value = tomorrowStr;
+        }
+
+        document.getElementById('single-walkin-name').value = '';
+        document.getElementById('single-walkin-phone').value = '';
+        document.getElementById('single-walkin-email').value = '';
+        document.getElementById('single-walkin-adults').value = 1;
+        document.getElementById('single-walkin-children').value = 0;
+
+        const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('singleWalkinCheckinModal'));
+        modal.show();
+    }
+
+    function submitSingleWalkinCheckin() {
+        if (!INTERNAL_CAPABILITIES.bp_create_booking || !INTERNAL_CAPABILITIES.bp_checkin_checkout || isSubmittingSingleWalkin) return;
+        if (!selectedRoomData) return;
+
+        const name = document.getElementById('single-walkin-name').value.trim();
+        const phone = document.getElementById('single-walkin-phone').value.trim();
+        const email = document.getElementById('single-walkin-email').value.trim();
+        const adults = parseInt(document.getElementById('single-walkin-adults').value, 10) || 1;
+        const children = parseInt(document.getElementById('single-walkin-children').value, 10) || 0;
+        const checkout = document.getElementById('single-walkin-checkout').value;
+
+        if (!name || !phone || !checkout) {
+            showToast('Vui lòng điền đầy đủ các thông tin bắt buộc.', 'bg-danger');
+            return;
+        }
+
+        const submitBtn = document.getElementById('single-walkin-submit-btn');
+        isSubmittingSingleWalkin = true;
+        if (submitBtn) submitBtn.disabled = true;
+
+        fetch("{{ route($routePrefix . '.reception.walkin') }}", {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': CSRF_TOKEN,
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+                room_ids: [selectedRoomData.id],
+                customer_name: name,
+                customer_phone: phone,
+                customer_email: email,
+                adult_count: adults,
+                child_count: children,
+                walkin_type: 'now',
+                check_out: checkout
+            })
+        })
+        .then(response => response.json().then(data => ({ ok: response.ok, data })))
+        .then(({ ok, data }) => {
+            if (ok && data.success) {
+                const modalEl = document.getElementById('singleWalkinCheckinModal');
+                const modal = bootstrap.Modal.getInstance(modalEl);
+                if (modal) modal.hide();
+
+                showToast(data.message, 'bg-success');
+                refreshReceptionBoard({ reselectCurrentRoom: true });
+            } else {
+                const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
+                showToast('Lỗi: ' + (firstErr || data?.message || 'Không thể nhận phòng.'), 'bg-danger');
+            }
+        })
+        .catch(error => {
+            console.error(error);
+            showToast('Lỗi hệ thống khi thực hiện Check-in.', 'bg-danger');
+        })
+        .finally(() => {
+            isSubmittingSingleWalkin = false;
+            if (submitBtn) submitBtn.disabled = false;
+        });
     }
 
     function confirmPrebookCheckin() {
@@ -2887,54 +3023,26 @@
 
     function setWalkinMode(mode) {
         if (!INTERNAL_CAPABILITIES.bp_create_booking) return;
-        if (mode === 'now' && !INTERNAL_CAPABILITIES.bp_checkin_checkout) {
-            mode = 'hold';
-        }
-        if (mode === 'hold' && !walkinCanHold) {
-            if (INTERNAL_CAPABILITIES.bp_checkin_checkout) {
-                showToast('Đã qua 18:00, hệ thống chỉ hỗ trợ Nhận phòng ngay tại quầy.', 'bg-warning text-dark');
-                mode = 'now';
-            }
-        }
-
+        const resolvedMode = INTERNAL_CAPABILITIES.bp_checkin_checkout ? 'now' : 'hold';
         const typeInput = document.getElementById('walkin-type');
-        if (typeInput) typeInput.value = mode;
-
-        const nowBtn = document.getElementById('walkin-mode-now');
-        const holdBtn = document.getElementById('walkin-mode-hold');
-        if (nowBtn) {
-            nowBtn.classList.toggle('is-active', mode === 'now');
-        }
-        if (holdBtn) {
-            holdBtn.disabled = !walkinCanHold && INTERNAL_CAPABILITIES.bp_checkin_checkout;
-            holdBtn.classList.toggle('is-active', mode === 'hold' && !holdBtn.disabled);
-        }
-
-        const after18Notice = document.getElementById('walkin-after18-notice');
-        if (after18Notice) {
-            after18Notice.style.display = !walkinCanHold ? 'flex' : 'none';
-        }
+        if (typeInput) typeInput.value = resolvedMode;
 
         const titleEl = document.getElementById('walkinCheckinModalTitle');
         if (titleEl) {
-            titleEl.innerText = mode === 'now'
-                ? 'Đặt & Nhận Phòng Ngay Tại Quầy'
-                : 'Tạo Đặt Phòng Giữ Chỗ Tại Quầy';
+            titleEl.innerText = resolvedMode === 'now'
+                ? 'Đặt & Nhận Nhiều Phòng Tại Quầy'
+                : 'Tạo Đặt Phòng Tại Quầy';
         }
         renderWalkinSummary();
     }
 
     function openWalkinCheckinModal(walkinType = null) {
         if (!INTERNAL_CAPABILITIES.bp_create_booking) return;
-        walkinType = walkinType === 'now' && !INTERNAL_CAPABILITIES.bp_checkin_checkout
-            ? 'hold'
-            : (walkinType || (INTERNAL_CAPABILITIES.bp_checkin_checkout ? 'now' : 'hold'));
+        const resolvedMode = INTERNAL_CAPABILITIES.bp_checkin_checkout ? 'now' : 'hold';
 
         let preselectedRooms = [];
         if (isMultiSelectMode) {
             preselectedRooms = selectedRoomsData.filter(r => r.ui_status === 'available' && !(parseInt(r.has_today_booking) > 0));
-        } else if (selectedRoomData && selectedRoomData.ui_status === 'available' && !(parseInt(selectedRoomData.has_today_booking) > 0)) {
-            preselectedRooms = [selectedRoomData];
         }
 
         const tomorrowStr = getHanoiTomorrowDateString();
@@ -2956,7 +3064,7 @@
         if (specificBox) specificBox.style.display = 'none';
 
         walkinModalSelectedIds = preselectedRooms.map(r => Number(r.id));
-        setWalkinMode(walkinType);
+        setWalkinMode(resolvedMode);
 
         const modalEl = document.getElementById('walkinCheckinModal');
         const modal = bootstrap.Modal.getOrCreateInstance(modalEl);

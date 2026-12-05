@@ -584,12 +584,17 @@ class ComprehensiveAuditFixesTest extends TestCase
             'user' => ['id' => $staff->id, 'role' => 'receptionist', 'verified' => true],
         ];
 
-        // 1. Staff room board renders the new multi-room quick booking button
+        // 1. Staff room board renders separate single-room compact modal & new multi-room modal (without hold or auto-suggest)
         $this->withSession($staffSession)->actingAs($staff)
             ->get(route('staff.bookings'))
             ->assertOk()
+            ->assertSee('id="singleWalkinCheckinModal"', false)
+            ->assertSee('openSingleWalkinModal()', false)
+            ->assertSee('id="walkinCheckinModal"', false)
             ->assertSee('Đặt / Nhận nhiều phòng')
-            ->assertSee('walkin-quick-total-rooms', false);
+            ->assertSee('walkin-quick-total-rooms', false)
+            ->assertDontSee('Giữ phòng chờ nhận')
+            ->assertDontSee('Gợi ý đủ khách');
 
         // 2. For a 2-night group stay (2026-12-10 -> 2026-12-12), available-rooms excludes Room 612 (only 11 rooms free) and reports can_hold = false at 20:30
         $availRes = $this->withSession($staffSession)->actingAs($staff)
