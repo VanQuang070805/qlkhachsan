@@ -479,4 +479,37 @@ class ComprehensiveAuditFixesTest extends TestCase
             ->assertSee('190388889999')
             ->assertSee('NGUYEN THI LAN');
     }
+
+    public function test_forgot_password_ajax_submit_returns_json_redirect_to_verify_reset_otp_screen(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+
+        $customer = User::create([
+            'username' => 'forgot_ajax_user',
+            'fullname' => 'Khach Quen Mat Khau',
+            'email' => 'forgot-ajax@example.test',
+            'phone' => '0911888777',
+            'password' => Hash::make('OldPassword123'),
+            'role' => 'customer',
+            'verified' => true,
+        ]);
+
+        // Form on forgot_password.blade.php uses data-inline-validation -> fetch with Accept: application/json
+        $res = $this->postJson(route('password.forgot'), [
+            'email' => $customer->email,
+        ]);
+
+        $res->assertOk()
+            ->assertJson([
+                'success' => true,
+                'redirect' => route('password.verify-otp'),
+            ]);
+
+        // Navigating to /verify-reset-otp renders the 6-digit OTP input screen
+        $this->get(route('password.verify-otp'))
+            ->assertOk()
+            ->assertSee('forgot-ajax@example.test')
+            ->assertSee('id="otp-form"', false)
+            ->assertSee('Xác nhận mã OTP');
+    }
 }

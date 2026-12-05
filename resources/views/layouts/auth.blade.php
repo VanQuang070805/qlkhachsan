@@ -325,9 +325,13 @@
                     // Parse JSON response
                     const data = await response.json().catch(() => null);
 
-                    // Check if success and redirect
+                    // Check if success and redirect (including fallback if server issued an HTTP redirect)
                     if (response.ok && data && (data.redirect || data.success)) {
                         window.location.href = data.redirect || '/';
+                        return;
+                    }
+                    if (response.redirected && response.ok && response.url) {
+                        window.location.href = response.url;
                         return;
                     }
 

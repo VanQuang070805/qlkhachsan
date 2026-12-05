@@ -350,8 +350,16 @@ class AuthController extends Controller
             Hash::make(bin2hex(random_bytes(16)));
         }
 
-        return redirect()->route('password.verify-otp')
-            ->with('success', 'Nếu email tồn tại, mã OTP đã được gửi đến hộp thư của bạn.');
+        session()->flash('success', 'Nếu email tồn tại, mã OTP đã được gửi đến hộp thư của bạn.');
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'redirect' => route('password.verify-otp'),
+            ]);
+        }
+
+        return redirect()->route('password.verify-otp');
     }
 
     // ──────────────────────────────────────────────────────────
@@ -384,11 +392,21 @@ class AuthController extends Controller
         $email = session('reset_email');
         $user  = User::where('role', 'customer')->where('email', $email)->first();
 
+        if ($user && $user->otp_expires_at && Carbon::now()->greaterThan($user->otp_expires_at)) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.',
+                    'errors' => ['otp' => ['Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.']]
+                ], 422);
+            }
+            return back()->with('error', 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.');
+        }
+
         if (!$user || !$user->otp_code || !Hash::check($request->otp, $user->otp_code)) {
             $attempts = (int) session('reset_otp_attempts', 0) + 1;
             session(['reset_otp_attempts' => $attempts]);
             if ($user && $attempts >= 5) {
-                $user->update(['otp_code' => null, 'otp_expires_at' => null]);
+                $user->update(['otp_expires_at' => Carbon::now()->subSecond()]);
                 session()->forget('reset_otp_attempts');
             }
             if ($request->expectsJson()) {
@@ -398,16 +416,6 @@ class AuthController extends Controller
                 ], 422);
             }
             return back()->with('error', 'Mã OTP không đúng.');
-        }
-
-        if (Carbon::now()->greaterThan($user->otp_expires_at)) {
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'message' => 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.',
-                    'errors' => ['otp' => ['Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.']]
-                ], 422);
-            }
-            return back()->with('error', 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.');
         }
 
         // Xác nhận OTP hợp lệ → cho phép đặt lại mật khẩu
