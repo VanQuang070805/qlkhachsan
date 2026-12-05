@@ -662,4 +662,200 @@ class ComprehensiveAuditFixesTest extends TestCase
 
         $this->travelBack();
     }
+
+    public function test_internal_font_sync_no_adr_revpar_no_login_prompt_cancellation_refund_emails_and_live_customer_price_sync(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->travelTo(Carbon::parse('2026-12-10 10:00:00', 'Asia/Ho_Chi_Minh'));
+
+        // 1. Visiting protected /admin/dashboard or /staff/bookings unauthenticated redirects to login WITHOUT "Vui lòng đăng nhập để tiếp tục."
+        $this->followingRedirects()
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Cổng Quản Trị')
+            ->assertSee('Nunito Sans', false)
+            ->assertDontSee('Vui lòng đăng nhập để tiếp tục');
+
+        $this->followingRedirects()
+            ->get(route('staff.bookings'))
+            ->assertOk()
+            ->assertSee('Cổng Nhân Viên')
+            ->assertSee('Nunito Sans', false)
+            ->assertDontSee('Vui lòng đăng nhập để tiếp tục');
+
+        $adminRole = Role::firstOrCreate(['slug' => 'admin'], ['name' => 'Quản trị viên', 'is_system' => true]);
+        $staffRole = Role::firstOrCreate(['slug' => 'receptionist'], ['name' => 'Lễ tân', 'is_system' => true]);
+        $nightRole = Role::firstOrCreate(['slug' => 'ca-dem'], ['name' => 'Ca đêm', 'is_system' => false]);
+
+        $admin = User::create([
+            'username' => 'admin_sync_verify',
+            'fullname' => 'Admin Verify',
+            'email' => 'admin-sync-verify@example.test',
+            'password' => Hash::make('123456'),
+            'role' => 'admin',
+            'role_id' => $adminRole->id,
+            'verified' => true,
+        ]);
+
+        $staff = User::create([
+            'username' => 'staff_sync_verify',
+            'fullname' => 'Staff Verify',
+            'email' => 'staff-sync-verify@example.test',
+            'password' => Hash::make('123456'),
+            'role' => 'receptionist',
+            'role_id' => $staffRole->id,
+            'verified' => true,
+        ]);
+
+        $customer = User::create([
+            'username' => 'cust_sync_verify',
+            'fullname' => 'Pham Minh Anh',
+            'email' => 'minh-anh@example.test',
+            'phone' => '0918222333',
+            'password' => Hash::make('secret123'),
+            'role' => 'customer',
+            'verified' => true,
+        ]);
+
+        $adminSession = [
+            'admin_user_id' => $admin->id,
+            'staff_user_id' => $admin->id,
+            'user_id' => $admin->id,
+            'admin_user' => ['id' => $admin->id, 'role' => 'admin', 'verified' => true],
+            'staff_user' => ['id' => $admin->id, 'role' => 'admin', 'verified' => true],
+            'user' => ['id' => $admin->id, 'role' => 'admin', 'verified' => true],
+        ];
+
+        // 2. Admin dashboard & CSV export do NOT contain ADR or RevPAR, and Admin/Staff pages share Nunito Sans font
+        $this->withSession($adminSession)->actingAs($admin)
+            ->get(route('admin.reports'))
+            ->assertOk()
+            ->assertSee('Giá phòng bình quân')
+            ->assertSee('Doanh thu trên mỗi phòng')
+            ->assertDontSee('ADR')
+            ->assertDontSee('RevPAR')
+            ->assertSee('Nunito Sans', false);
+
+        $csv = $this->withSession($adminSession)->actingAs($admin)
+            ->get(route('admin.reports.export'))
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringNotContainsString('ADR', $csv);
+        $this->assertStringNotContainsString('RevPAR', $csv);
+
+        // 3. Admin RBAC role group assignment works right from /admin/roles
+        $this->withSession($adminSession)->actingAs($admin)
+            ->get(route('admin.roles.index', ['user_id' => $staff->id]))
+            ->assertOk()
+            ->assertSee('Áp dụng nhóm vai trò')
+            ->assertSee('Nunito Sans', false);
+
+        $this->withSession($adminSession)->actingAs($admin)
+            ->patch(route('admin.roles.profile.assign', $staff), [
+                'profile' => 'ca-dem',
+            ])->assertRedirect(route('admin.roles.index', ['user_id' => $staff->id]));
+        $this->assertSame($nightRole->id, (int) $staff->fresh()->role_id);
+
+        // 4. Admin Room Price Update -> Immediately updates Customer Homepage, Room List, Room Detail, and Chatbot Catalog
+        $type = RoomType::create([
+            'type_name' => 'Executive Lake View',
+            'price' => 1000000,
+            'max_adults' => 2,
+            'max_children' => 1,
+            'max_guests' => 3,
+        ]);
+        $room = Room::create([
+            'room_number' => '701',
+            'room_type_id' => $type->id,
+            'floor' => 7,
+            'status' => Room::STATUS_AVAILABLE,
+        ]);
+
+        // Warm chatbot catalog cache at old price (1,000,000)
+        $oldCatalog = app(\App\Services\Chatbot\HotelRoomToolService::class)->getPublicRoomTypes();
+        $this->assertSame(1000000, collect($oldCatalog['room_types'])->firstWhere('id', $type->id)['price_per_night']);
+
+        // Admin updates base price to 1,450,000 VND via Admin Room Type Price endpoint
+        $this->withSession($adminSession)->actingAs($admin)
+            ->patch(route('admin.room-types.price.update', $type), [
+                'room_type_id' => $type->id,
+                'price' => 1450000,
+            ])->assertRedirect();
+
+        $this->flushSession();
+
+        // Customer Homepage, Room Index, Room Detail, and Chatbot immediately show 1.450.000
+        $this->get(route('home'))->assertOk()->assertSee('1.450.000');
+        $this->get(route('rooms.index'))->assertOk()->assertSee('1.450.000');
+        $this->get(route('rooms.detail', $type->id))->assertOk()->assertSee('1.450.000');
+        $newCatalog = app(\App\Services\Chatbot\HotelRoomToolService::class)->getPublicRoomTypes();
+        $this->assertSame(1450000, collect($newCatalog['room_types'])->firstWhere('id', $type->id)['price_per_night']);
+
+        // 5. Customer cancellation sends BookingCancelledMail AND Staff/Admin refund confirmation sends BookingRefundedMail
+        $booking = Booking::create([
+            'user_id' => $customer->id,
+            'customer_name' => 'Pham Minh Anh',
+            'customer_email' => 'minh-anh@example.test',
+            'customer_phone' => '0918222333',
+            'check_in' => '2026-12-22',
+            'check_out' => '2026-12-24',
+            'adult_count' => 2,
+            'child_count' => 0,
+            'total_price' => 2900000,
+            'deposit_amount' => 1450000,
+            'payment_method' => 'vietqr',
+            'payment_status' => 'paid',
+            'status' => 'confirmed',
+        ]);
+        $booking->rooms()->attach($room->id);
+        \App\Models\PaymentLog::create([
+            'booking_id' => $booking->id,
+            'gateway' => 'vietqr',
+            'transaction_id' => 'VQ-TEST-999',
+            'amount' => 1450000,
+            'purpose' => 'deposit',
+            'status' => 'success',
+        ]);
+
+        $custSession = [
+            'customer_user_id' => $customer->id,
+            'user_id' => $customer->id,
+            'customer_user' => ['id' => $customer->id, 'role' => 'customer', 'verified' => true],
+            'user' => ['id' => $customer->id, 'role' => 'customer', 'verified' => true],
+        ];
+
+        $this->withSession($custSession)->actingAs($customer)
+            ->post(route('booking.cancel', $booking->id), [
+                'reason' => 'Thay đổi kế hoạch đi công tác đột xuất',
+                'refund_bank_name' => 'Vietcombank',
+                'refund_account_number' => '0011009988776',
+                'refund_account_holder' => 'Pham Minh Anh',
+            ])->assertRedirect(route('booking.mine'));
+
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\BookingCancelledMail::class, function ($mail) use ($booking) {
+            $html = $mail->render();
+            return $mail->hasTo('minh-anh@example.test')
+                && str_contains($html, '#' . $booking->id)
+                && str_contains($html, '1.450.000 đ')
+                && str_contains($html, 'Vietcombank')
+                && str_contains($html, '0011009988776');
+        });
+
+        $this->flushSession();
+
+        $this->withSession($adminSession)->actingAs($admin)
+            ->patch(route('admin.bookings.refund', $booking->id), [
+                'provider_reference' => 'VCB-REF-20261210',
+            ])->assertRedirect();
+
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\BookingRefundedMail::class, function ($mail) use ($booking) {
+            $html = $mail->render();
+            return $mail->hasTo('minh-anh@example.test')
+                && str_contains($html, '#' . $booking->id)
+                && str_contains($html, '1.450.000 đ')
+                && str_contains($html, 'VCB-REF-20261210');
+        });
+
+        $this->travelBack();
+    }
 }

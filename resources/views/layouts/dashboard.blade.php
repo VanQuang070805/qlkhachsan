@@ -20,7 +20,25 @@
     <link rel="shortcut icon" href="{{ asset('favicon.ico') }}">
     <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,opsz,wght@0,6..12,400;0,6..12,600;0,6..12,700;0,6..12,800;1,6..12,400;1,6..12,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
-    @vite(['resources/css/internal.css','resources/js/internal.js']) @stack('styles')
+    @vite(['resources/css/internal.css','resources/js/internal.js'])
+    <style>
+        :root {
+            --ds-font: 'Nunito Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        body.internal-shell,
+        body.internal-shell :is(h1, h2, h3, h4, h5, h6, p, a, span:not(.bi):not([class*="fa-"]), div, label, input, select, textarea, button, th, td, small, strong, b, li, dt, dd) {
+            font-family: var(--ds-font) !important;
+        }
+        body.internal-shell :is(td, .rbac-row span, .notification-item span, .people-panel td div, .people-panel td small, .refund-workspace td, .refund-workspace p) {
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+        body.internal-shell :is(th, .badge, .status-pill, .btn, .action-pill-btn, .wk-btn, .rbac-filter, .rbac-save, .schedule-status) {
+            overflow-wrap: normal;
+            word-break: normal;
+        }
+    </style>
+    @stack('styles')
 </head>
 @php
     $internalUserId = session('staff_user_id') ?: session('auth_user_id');

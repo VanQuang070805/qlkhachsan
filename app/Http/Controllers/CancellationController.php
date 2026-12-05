@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\BookingCancelledMail;
+use App\Mail\BookingRefundedMail;
 use App\Models\Booking;
 use App\Models\RefundTransaction;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -112,6 +115,16 @@ class CancellationController extends Controller
         });
         if (!$cancelled) return redirect()->route('booking.mine')->with('error', 'Booking này không thể hủy.');
 
+        $freshBooking = Booking::with(['rooms.roomType', 'user'])->find($id);
+        $recipientEmail = trim((string) ($freshBooking?->customer_email ?: $freshBooking?->user?->email ?: ''));
+        if ($freshBooking && $recipientEmail !== '') {
+            try {
+                Mail::to($recipientEmail)->send(new BookingCancelledMail($freshBooking));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         $message = $isEligible
             ? 'Hủy phòng thành công. Yêu cầu hoàn tiền và thông tin tài khoản nhận hoàn đã được gửi tới bộ phận lễ tân để giải ngân.'
             : 'Hủy phòng thành công. Booking này không đủ điều kiện hoàn tiền vì đã quá thời hạn.';
@@ -128,7 +141,8 @@ class CancellationController extends Controller
             'provider_reference' => ['nullable', 'string', 'max:120', 'unique:refund_transactions,provider_reference'],
         ]);
 
-        return DB::transaction(function () use ($id, $validated) {
+        $refundedReference = null;
+        $response = DB::transaction(function () use ($id, $validated, &$refundedReference) {
             $booking = Booking::lockForUpdate()->findOrFail($id);
             if ($booking->status !== 'cancelled' || $booking->refund_status !== 'eligible' || $booking->refund_amount <= 0) {
                 return back()->with('error', 'Booking này không đủ điều kiện hoàn tiền.');
@@ -156,7 +170,23 @@ class CancellationController extends Controller
                 ], static fn ($val) => $val !== null && $val !== ''),
             ]);
             $booking->update(['refund_status' => 'refunded', 'payment_status' => 'refunded']);
+            $refundedReference = $reference;
+
             return back()->with('success', 'Đã xác nhận hoàn tiền '.number_format($booking->refund_amount).'đ cho booking #'.$booking->id.'.');
         });
+
+        if ($refundedReference !== null) {
+            $freshBooking = Booking::with(['rooms.roomType', 'user'])->find($id);
+            $recipientEmail = trim((string) ($freshBooking?->customer_email ?: $freshBooking?->user?->email ?: ''));
+            if ($freshBooking && $recipientEmail !== '') {
+                try {
+                    Mail::to($recipientEmail)->send(new BookingRefundedMail($freshBooking, $refundedReference));
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+        }
+
+        return $response;
     }
 }

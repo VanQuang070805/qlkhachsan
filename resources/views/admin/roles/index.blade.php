@@ -98,6 +98,23 @@
             @if($isAdminAccount)
                 <p class="rbac-note">Tài khoản quản trị viên luôn có toàn quyền.</p>
             @else
+                <form class="rbac-profile-form" method="POST" action="{{ route('admin.roles.profile.assign', $selected) }}">
+                    @csrf
+                    @method('PATCH')
+                    <div>
+                        <label for="assign-role-profile">Nhóm vai trò áp dụng cho tài khoản</label>
+                        <select id="assign-role-profile" name="profile" required>
+                            @foreach($roles->whereNotIn('slug', ['admin', 'customer']) as $assignableRole)
+                                <option value="{{ $assignableRole->slug }}" @selected(($selectedRole?->slug ?? $selected->role) === $assignableRole->slug)>
+                                    {{ $assignableRole->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <span class="rbac-subrole">Chuyển sang nhóm vai trò khác sẽ đồng bộ lại bộ quyền chuẩn của nhóm đó cho nhân sự này.</span>
+                    </div>
+                    <button class="rbac-save" type="submit">Áp dụng nhóm vai trò</button>
+                </form>
+
                 @if($hasUserPermissionOverride)
                     <p class="rbac-note mb-3">Bộ quyền riêng đang áp dụng cho tài khoản này. Các thay đổi tại đây không tác động đến tài khoản khác. <span class="rbac-badge">Quyền riêng</span></p>
                 @else

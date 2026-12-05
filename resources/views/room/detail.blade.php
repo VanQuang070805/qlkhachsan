@@ -232,12 +232,16 @@
                                     {{ $rev->created_at ? $rev->created_at->format('d/m/Y') : 'Khách đã lưu trú' }}
                                 </span>
                             </div>
-                            <p class="aeth-review-quote">"{{ $rev->comment }}"</p>
-                            <div class="aeth-review-author">
-                                <div class="aeth-author-avatar">
+                            @if(filled($rev->comment))
+                                <p class="aeth-review-quote" style="overflow-wrap: anywhere; word-break: break-word;">"{{ $rev->comment }}"</p>
+                            @else
+                                <p class="aeth-review-quote text-muted" style="font-style: italic; overflow-wrap: anywhere;">Khách hàng chấm {{ $rev->rating }}/5 sao cho trải nghiệm lưu trú.</p>
+                            @endif
+                            <div class="aeth-review-author" style="min-width: 0;">
+                                <div class="aeth-author-avatar" style="flex-shrink: 0;">
                                     {{ strtoupper(mb_substr($rev->user->fullname ?? $rev->user->username ?? 'K', 0, 2)) }}
                                 </div>
-                                <span class="aeth-author-name">{{ $rev->user->fullname ?? $rev->user->username ?? 'Khách nghỉ dưỡng' }}</span>
+                                <span class="aeth-author-name" style="overflow-wrap: anywhere; word-break: break-word;">{{ $rev->user->fullname ?? $rev->user->username ?? 'Khách nghỉ dưỡng' }}</span>
                             </div>
                         </div>
                         @endforeach

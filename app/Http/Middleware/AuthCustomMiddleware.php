@@ -41,6 +41,10 @@ class AuthCustomMiddleware
         if (! $userId) {
             session()->put('url.intended', $request->getRequestUri());
 
+            if ($isStaffPath) {
+                return redirect()->route($loginRoute);
+            }
+
             return redirect()->route($loginRoute)
                 ->with('error', 'Vui lòng đăng nhập để tiếp tục.');
         }

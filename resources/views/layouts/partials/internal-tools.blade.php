@@ -44,7 +44,7 @@
         <div class="command-results">
             @php($toolPrefix = $toolIsAdmin ? 'admin' : 'staff')
             @if($toolIsAdmin)
-                <a href="{{ route('admin.reports') }}"><i class="bi bi-graph-up"></i><span>Báo cáo tài chính<small>Doanh thu, ADR và RevPAR</small></span></a>
+                <a href="{{ route('admin.reports') }}"><i class="bi bi-graph-up"></i><span>Báo cáo tài chính<small>Doanh thu và công suất phòng</small></span></a>
                 <a href="{{ route('admin.users.index') }}"><i class="bi bi-people"></i><span>Người dùng & RBAC<small>Tài khoản và phân quyền</small></span></a>
                 <a href="{{ route('admin.rooms.index') }}"><i class="bi bi-door-open"></i><span>Phòng &amp; hạng phòng<small>Thêm, chỉnh sửa phòng và tiện nghi</small></span></a>
                 <a href="{{ route('admin.price-settings.index') }}"><i class="bi bi-sliders"></i><span>Điều chỉnh giá<small>Giá theo mùa và sự kiện</small></span></a>

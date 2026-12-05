@@ -249,8 +249,8 @@ class AdminController extends Controller
             fputcsv($handle, ['Doanh thu đã thu (VND)', round((float) ($stats['total_revenue'] ?? 0))]);
             fputcsv($handle, ['Tổng đêm phòng khai thác', (int) ($stats['total_nights'] ?? 0)]);
             fputcsv($handle, ['Công suất lấp đầy (%)', number_format($occupancyRate, 2, '.', '')]);
-            fputcsv($handle, ['Giá phòng bình quân ADR (VND)', $adr !== null ? round($adr) : 'Không áp dụng khi lọc theo hạng phòng']);
-            fputcsv($handle, ['Doanh thu mỗi phòng khả dụng RevPAR (VND)', $revpar !== null ? round($revpar) : 'Không áp dụng khi lọc theo hạng phòng']);
+            fputcsv($handle, ['Giá phòng bình quân (VND)', $adr !== null ? round($adr) : 'Không áp dụng khi lọc theo hạng phòng']);
+            fputcsv($handle, ['Doanh thu trên mỗi phòng khả dụng (VND)', $revpar !== null ? round($revpar) : 'Không áp dụng khi lọc theo hạng phòng']);
             fputcsv($handle, ['Đơn chờ xác nhận', (int) ($stats['pending_count'] ?? 0)]);
             fputcsv($handle, ['Đơn đã xác nhận', (int) ($stats['confirmed_count'] ?? 0)]);
             fputcsv($handle, ['Đơn đang lưu trú', (int) ($stats['checked_in_count'] ?? 0)]);

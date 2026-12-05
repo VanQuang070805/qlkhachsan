@@ -1492,7 +1492,7 @@
         overflow: hidden;
     }
     #walkinCheckinModal :is(h5, div, span, p, label, input, button, strong, small) {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+        font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
     }
     #walkinCheckinModal .modal-header {
         padding: 18px 24px !important;

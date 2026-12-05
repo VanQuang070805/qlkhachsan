@@ -200,8 +200,8 @@
                 </div>
             @endif
 
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-3">
-                <div class="d-flex align-items-center gap-4 text-muted small" style="font-size: 0.78rem;">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 pt-3">
+                <div class="d-flex align-items-center flex-wrap gap-3 text-muted small" style="font-size: 0.78rem; min-width: 0; flex: 1 1 320px;">
                     <div>
                         <span class="text-muted">Phòng:</span>
                         <strong class="text-dark">{{ $c->room_numbers ?: 'Chưa gán phòng' }}</strong>
@@ -210,7 +210,7 @@
                         <span class="text-muted">Kỳ nghỉ:</span>
                         <strong class="text-dark">{{ \Carbon\Carbon::parse($c->check_in)->format('d/m/Y') }} &rarr; {{ \Carbon\Carbon::parse($c->check_out)->format('d/m/Y') }}</strong>
                     </div>
-                    <div class="d-none d-md-block">
+                    <div class="d-none d-md-block" style="min-width: 0; overflow-wrap: anywhere; word-break: break-word;">
                         <i class="bi bi-chat-left-text me-1 text-muted"></i>
                         <span>{{ $c->cancellation_reason ?: 'Chưa có lý do hủy' }}</span>
                     </div>
@@ -225,7 +225,7 @@
                             || str_contains(strtolower(request()->getHost()), 'admin')
                         ) ? 'admin' : 'staff';
                     @endphp
-                    <button type="button" class="btn btn-sm btn-dark d-inline-flex align-items-center gap-2 px-3 py-1.5 fw-medium" data-bs-toggle="modal" data-bs-target="#refundConfirm" data-refund-url="{{ route($refundPrefix.'.bookings.refund', $c->id) }}" data-refund-name="{{ $c->customer_name }}" data-refund-amount="{{ number_format($c->refund_amount, 0, ',', '.') }} đ" data-refund-bank="{{ $c->refund_bank_name ?? '' }}" data-refund-account="{{ $c->refund_account_number ?? '' }}" data-refund-holder="{{ $c->refund_account_holder ?? '' }}" style="border-radius: 999px; background: #070709; font-size: 0.78rem; border: none;">
+                    <button type="button" class="btn btn-sm btn-dark d-inline-flex align-items-center gap-2 px-3 py-2 fw-semibold flex-shrink-0" data-bs-toggle="modal" data-bs-target="#refundConfirm" data-refund-url="{{ route($refundPrefix.'.bookings.refund', $c->id) }}" data-refund-name="{{ $c->customer_name }}" data-refund-amount="{{ number_format($c->refund_amount, 0, ',', '.') }} đ" data-refund-bank="{{ $c->refund_bank_name ?? '' }}" data-refund-account="{{ $c->refund_account_number ?? '' }}" data-refund-holder="{{ $c->refund_account_holder ?? '' }}" style="border-radius: 999px; background: #070709; font-size: 0.78rem; border: none; white-space: nowrap;">
                         <i class="bi bi-check2-circle text-success"></i>
                         <span>Xác nhận đã hoàn</span>
                     </button>
