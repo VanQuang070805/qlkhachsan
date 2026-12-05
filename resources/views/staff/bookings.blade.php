@@ -1381,122 +1381,690 @@
 </div>
 
 <!-- Walk-in / Group Multi-Room Check-in Modal -->
+<style>
+    #walkinCheckinModal .modal-dialog {
+        max-width: 780px !important;
+        width: calc(100% - 28px);
+    }
+    #walkinCheckinModal .modal-content {
+        border-radius: 20px !important;
+        border: 1px solid rgba(15, 23, 42, 0.08) !important;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18) !important;
+        background: #ffffff !important;
+        overflow: hidden;
+    }
+    #walkinCheckinModal :is(h5, div, span, p, label, input, button, strong, small) {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+    }
+    #walkinCheckinModal .modal-header {
+        padding: 18px 24px !important;
+        background: #ffffff !important;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.07) !important;
+    }
+    #walkinCheckinModal .modal-body {
+        padding: 22px 24px !important;
+        background: #ffffff !important;
+    }
+    #walkinCheckinModal .wk-footer {
+        display: flex !important;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 16px 24px !important;
+        background: #f8fafc !important;
+        border-top: 1px solid rgba(15, 23, 42, 0.07) !important;
+    }
+    #walkinCheckinModal .wk-section {
+        padding: 18px 20px;
+        border-radius: 16px;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        background: #ffffff;
+        margin-bottom: 16px;
+    }
+    #walkinCheckinModal .wk-section--muted {
+        background: #f8fafc !important;
+    }
+    #walkinCheckinModal .wk-section:last-child {
+        margin-bottom: 0;
+    }
+    #walkinCheckinModal .wk-section-title {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: #0f172a;
+        margin: 0;
+        line-height: 1.35;
+    }
+    #walkinCheckinModal .wk-section-sub {
+        font-size: 12px;
+        color: #64748b;
+        margin: 3px 0 0;
+        line-height: 1.45;
+    }
+    #walkinCheckinModal .wk-mode-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+    }
+    #walkinCheckinModal .wk-mode-card {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        width: 100%;
+        padding: 14px 16px;
+        border-radius: 14px;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        background: #ffffff;
+        color: #0f172a;
+        text-align: left;
+        cursor: pointer;
+        transition: all 0.16s ease;
+    }
+    #walkinCheckinModal .wk-mode-card:hover:not(:disabled):not(.is-active) {
+        background: #f8fafc;
+        border-color: rgba(15, 23, 42, 0.24);
+    }
+    #walkinCheckinModal .wk-mode-card.is-active {
+        background: #070709;
+        border-color: #070709;
+        color: #ffffff;
+        box-shadow: 0 6px 18px rgba(7, 7, 9, 0.14);
+    }
+    #walkinCheckinModal .wk-mode-card:disabled {
+        background: #f8fafc;
+        border-color: rgba(15, 23, 42, 0.07);
+        color: #94a3b8;
+        cursor: not-allowed;
+        opacity: 0.72;
+    }
+    #walkinCheckinModal .wk-mode-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: #f1f5f9;
+        color: #0f172a;
+        font-size: 15px;
+    }
+    #walkinCheckinModal .wk-mode-card.is-active .wk-mode-icon {
+        background: rgba(255, 255, 255, 0.14);
+        color: #ffffff;
+    }
+    #walkinCheckinModal .wk-mode-title {
+        display: block;
+        font-size: 13.5px;
+        font-weight: 700;
+        line-height: 1.3;
+        margin-bottom: 3px;
+    }
+    #walkinCheckinModal .wk-mode-desc {
+        display: block;
+        font-size: 11.8px;
+        line-height: 1.45;
+        color: #64748b;
+        font-weight: 400;
+    }
+    #walkinCheckinModal .wk-mode-card.is-active .wk-mode-desc {
+        color: rgba(255, 255, 255, 0.78);
+    }
+    #walkinCheckinModal .wk-notice {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: #f0f9ff;
+        border: 1px solid #bae6fd;
+        color: #0369a1;
+        font-size: 12px;
+        line-height: 1.45;
+    }
+    #walkinCheckinModal .wk-grid-3 {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr 1fr;
+        gap: 14px;
+        margin-top: 16px;
+    }
+    #walkinCheckinModal .wk-grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+    }
+    #walkinCheckinModal .wk-field {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        min-width: 0;
+    }
+    #walkinCheckinModal .wk-label {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #334155;
+        margin: 0;
+        line-height: 1.3;
+    }
+    #walkinCheckinModal .wk-input {
+        width: 100%;
+        height: 42px;
+        padding: 0 14px !important;
+        border-radius: 10px !important;
+        border: 1px solid rgba(15, 23, 42, 0.14) !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        font-size: 13.5px !important;
+        font-weight: 500 !important;
+        box-shadow: none !important;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease;
+        font-variant-numeric: tabular-nums;
+    }
+    #walkinCheckinModal .wk-input:focus {
+        border-color: #070709 !important;
+        box-shadow: 0 0 0 3px rgba(7, 7, 9, 0.08) !important;
+        outline: none !important;
+    }
+    #walkinCheckinModal .wk-quick-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+    }
+    #walkinCheckinModal .wk-quick-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    #walkinCheckinModal .wk-avail-pill {
+        display: inline-flex;
+        align-items: center;
+        height: 26px;
+        padding: 0 11px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        background: #e2e8f0;
+        color: #334155;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+    #walkinCheckinModal .wk-quick-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    #walkinCheckinModal .wk-quick-input {
+        width: 158px !important;
+        height: 38px !important;
+        padding: 0 12px !important;
+        font-size: 13px !important;
+    }
+    #walkinCheckinModal .wk-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 38px;
+        padding: 0 16px;
+        border-radius: 999px;
+        font-size: 12.8px;
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: all 0.16s ease;
+        text-decoration: none;
+    }
+    #walkinCheckinModal .wk-btn-dark {
+        background: #070709;
+        border: 1px solid #070709;
+        color: #ffffff;
+    }
+    #walkinCheckinModal .wk-btn-dark:hover:not(:disabled) {
+        background: #1e293b;
+        border-color: #1e293b;
+    }
+    #walkinCheckinModal .wk-btn-outline {
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        color: #334155;
+    }
+    #walkinCheckinModal .wk-btn-outline:hover:not(:disabled) {
+        background: #f1f5f9;
+        color: #0f172a;
+        border-color: rgba(15, 23, 42, 0.24);
+    }
+    #walkinCheckinModal .wk-btn-clear {
+        background: #ffffff;
+        border: 1px solid rgba(220, 38, 38, 0.22);
+        color: #b91c1c;
+    }
+    #walkinCheckinModal .wk-btn-clear:hover:not(:disabled) {
+        background: #fef2f2;
+        border-color: rgba(220, 38, 38, 0.4);
+    }
+    #walkinCheckinModal .wk-btn-footer-cancel {
+        height: 42px;
+        padding: 0 22px;
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        color: #334155;
+    }
+    #walkinCheckinModal .wk-btn-footer-cancel:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+    }
+    #walkinCheckinModal .wk-btn-footer-submit {
+        height: 42px;
+        padding: 0 24px;
+        background: #070709;
+        border: 1px solid #070709;
+        color: #ffffff;
+        box-shadow: 0 4px 14px rgba(7, 7, 9, 0.16);
+    }
+    #walkinCheckinModal .wk-btn-footer-submit:hover:not(:disabled) {
+        background: #1e293b;
+        border-color: #1e293b;
+    }
+    #walkinCheckinModal .wk-btn-footer-submit:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+    #walkinCheckinModal .wk-type-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    #walkinCheckinModal .wk-type-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 13px 16px;
+        border-radius: 12px;
+        background: #ffffff !important;
+        border: 1px solid rgba(15, 23, 42, 0.08) !important;
+    }
+    #walkinCheckinModal .wk-type-info {
+        min-width: 0;
+        flex: 1;
+    }
+    #walkinCheckinModal .wk-type-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 4px;
+    }
+    #walkinCheckinModal .wk-type-name {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: #0f172a;
+    }
+    #walkinCheckinModal .wk-type-stock {
+        display: inline-flex;
+        align-items: center;
+        height: 22px;
+        padding: 0 9px;
+        border-radius: 999px;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 11.5px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+    #walkinCheckinModal .wk-type-meta {
+        font-size: 12px;
+        color: #64748b;
+        line-height: 1.4;
+        font-variant-numeric: tabular-nums;
+    }
+    #walkinCheckinModal .wk-stepper {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+    #walkinCheckinModal .wk-step-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        background: #ffffff;
+        color: #0f172a;
+        font-size: 16px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+        line-height: 1;
+        transition: all 0.14s ease;
+    }
+    #walkinCheckinModal .wk-step-btn:hover:not(:disabled) {
+        background: #f1f5f9;
+        border-color: #0f172a;
+    }
+    #walkinCheckinModal .wk-step-btn:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
+        background: #f8fafc;
+    }
+    #walkinCheckinModal .wk-step-input {
+        width: 52px;
+        height: 34px;
+        padding: 0 4px !important;
+        border-radius: 9px !important;
+        border: 1px solid rgba(15, 23, 42, 0.14) !important;
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        -moz-appearance: textfield;
+    }
+    #walkinCheckinModal .wk-step-input::-webkit-outer-spin-button,
+    #walkinCheckinModal .wk-step-input::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+    #walkinCheckinModal .wk-selected-area {
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px dashed rgba(15, 23, 42, 0.12);
+    }
+    #walkinCheckinModal .wk-selected-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+    }
+    #walkinCheckinModal .wk-chips-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    #walkinCheckinModal .wk-room-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 6px 0 12px;
+        border-radius: 999px;
+        background: #0f172a;
+        color: #ffffff;
+        font-size: 12.2px;
+        font-weight: 600;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+    #walkinCheckinModal .wk-room-chip-type {
+        font-weight: 400;
+        opacity: 0.78;
+    }
+    #walkinCheckinModal .wk-chip-remove {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(255, 255, 255, 0.18);
+        color: #ffffff;
+        font-size: 13px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        cursor: pointer;
+        transition: background 0.14s ease;
+    }
+    #walkinCheckinModal .wk-chip-remove:hover {
+        background: rgba(255, 255, 255, 0.34);
+    }
+    #walkinCheckinModal .wk-specific-box {
+        margin-top: 12px;
+        padding: 14px;
+        border-radius: 12px;
+        background: #ffffff !important;
+        border: 1px solid rgba(15, 23, 42, 0.08) !important;
+        max-height: 175px;
+        overflow-y: auto;
+    }
+    #walkinCheckinModal .wk-specific-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+    }
+    #walkinCheckinModal .wk-room-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 34px;
+        padding: 0 12px;
+        border-radius: 9px;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        background: #f8fafc;
+        color: #334155;
+        font-size: 12.2px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.14s ease;
+        font-variant-numeric: tabular-nums;
+    }
+    #walkinCheckinModal .wk-room-pill:hover {
+        border-color: #0f172a;
+        color: #0f172a;
+    }
+    #walkinCheckinModal .wk-room-pill.is-selected {
+        background: #070709;
+        border-color: #070709;
+        color: #ffffff;
+    }
+    #walkinCheckinModal .wk-summary-bar {
+        margin-top: 16px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: #ffffff !important;
+        border: 1px solid rgba(15, 23, 42, 0.1) !important;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+    }
+    #walkinCheckinModal .wk-summary-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 12.8px;
+        color: #475569;
+    }
+    #walkinCheckinModal .wk-status-pill {
+        display: inline-flex;
+        align-items: center;
+        height: 25px;
+        padding: 0 10px;
+        border-radius: 999px;
+        font-size: 11.8px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    #walkinCheckinModal .wk-summary-right {
+        font-size: 13.8px;
+        font-weight: 700;
+        color: #0f172a;
+        font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 640px) {
+        #walkinCheckinModal .wk-mode-grid,
+        #walkinCheckinModal .wk-grid-3,
+        #walkinCheckinModal .wk-grid-2 {
+            grid-template-columns: 1fr;
+        }
+        #walkinCheckinModal .wk-type-row {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        #walkinCheckinModal .wk-quick-controls {
+            width: 100%;
+        }
+        #walkinCheckinModal .wk-quick-input {
+            flex: 1;
+        }
+        #walkinCheckinModal .wk-footer {
+            flex-direction: column-reverse;
+        }
+        #walkinCheckinModal .wk-footer .wk-btn {
+            width: 100%;
+        }
+    }
+</style>
+
 <div class="modal fade" id="walkinCheckinModal" tabindex="-1" aria-labelledby="walkinCheckinModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content" style="border-radius: 18px; border: 1px solid rgba(0,0,0,0.08); box-shadow: 0 20px 50px rgba(0,0,0,0.15); overflow: hidden; background: #ffffff;">
-            <div class="modal-header d-flex align-items-center justify-content-between px-4 py-3" style="background: #ffffff; border-bottom: 1px solid rgba(0,0,0,0.06);">
+        <div class="modal-content">
+            <div class="modal-header d-flex align-items-center justify-content-between">
                 <div class="window-controls window-controls--modal d-flex align-items-center gap-1" style="pointer-events: none; margin: 0; padding: 0;" aria-hidden="true">
                     <span class="ctrl-dot ctrl-red"></span>
                 </div>
-                <h5 class="modal-title fw-bold text-dark m-0 fs-6 text-center flex-grow-1" id="walkinCheckinModalTitle" style="color: #0f172a;">Check-in Khách Vãng Lai / Khách Đoàn</h5>
-                <button type="button" class="btn-close m-0" data-bs-dismiss="modal" aria-label="Đóng" style="font-size: 0.75rem;"></button>
+                <h5 class="modal-title fw-bold text-dark m-0 text-center flex-grow-1" id="walkinCheckinModalTitle">Đặt &amp; Nhận Phòng Tại Quầy</h5>
+                <button type="button" class="btn-close m-0" data-bs-dismiss="modal" aria-label="Đóng" style="font-size: 0.78rem;"></button>
             </div>
-            <div class="modal-body p-4">
+            <div class="modal-body">
                 <form id="walkin-checkin-form" onsubmit="event.preventDefault(); submitWalkinCheckin();">
                     <input type="hidden" id="walkin-type" value="now">
 
-                    @if($permissions['bp_checkin_checkout'])
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold mb-1" style="color: #334155; font-size: 0.84rem;">Hình thức phục vụ tại quầy</label>
-                            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Hình thức phục vụ tại quầy">
-                                <button type="button" id="walkin-mode-now" class="btn btn-sm px-3 py-2 fw-semibold flex-grow-1" onclick="setWalkinMode('now')" style="border-radius: 10px; border: 1px solid #0f172a; background: #0f172a; color: #ffffff; font-size: 0.84rem;">
-                                    <i class="bi bi-box-arrow-in-right me-1"></i>Nhận phòng ngay (mở 24/7, cả sau 18:00)
+                    <!-- Khối 1: Hình thức & Lịch lưu trú -->
+                    <div class="wk-section">
+                        @if($permissions['bp_checkin_checkout'])
+                            <div class="wk-section-title">Hình thức phục vụ tại quầy</div>
+                            <div class="wk-mode-grid" role="group" aria-label="Hình thức phục vụ tại quầy">
+                                <button type="button" id="walkin-mode-now" class="wk-mode-card is-active" onclick="setWalkinMode('now')">
+                                    <span class="wk-mode-icon"><i class="bi bi-key-fill"></i></span>
+                                    <span>
+                                        <span class="wk-mode-title">Nhận phòng ngay</span>
+                                        <span class="wk-mode-desc">Khách nhận chìa khóa vào ở luôn (Hỗ trợ 24/7, kể cả sau 18:00)</span>
+                                    </span>
                                 </button>
-                                <button type="button" id="walkin-mode-hold" class="btn btn-sm px-3 py-2 fw-semibold flex-grow-1" onclick="setWalkinMode('hold')" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); background: #ffffff; color: #334155; font-size: 0.84rem;">
-                                    <i class="bi bi-calendar-plus me-1"></i>Giữ phòng chờ nhận (trước 18:00)
-                                </button>
-                            </div>
-                            <div id="walkin-after18-notice" class="mt-1 small" style="display: none; color: #0369a1; font-size: 0.78rem;">
-                                <i class="bi bi-clock-history me-1"></i>Đã qua 18:00: khách đến quầy vẫn đặt và nhận nhiều phòng ngay bình thường (chỉ ngừng giữ phòng chờ).
-                            </div>
-                        </div>
-                    @endif
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-4 col-12">
-                            <label for="walkin-checkout" class="form-label fw-semibold" style="color: #334155; font-size: 0.84rem;">Ngày trả phòng <span class="text-danger">*</span></label>
-                            <input type="date" id="walkin-checkout" class="form-control" required onchange="onWalkinCheckoutChange()" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.88rem;">
-                        </div>
-                        <div class="col-md-4 col-6">
-                            <label for="walkin-adults" class="form-label fw-semibold" style="color: #334155; font-size: 0.84rem;">Tổng người lớn <span class="text-danger">*</span></label>
-                            <input type="number" id="walkin-adults" class="form-control" inputmode="numeric" step="1" value="1" min="1" max="200" required oninput="renderWalkinSummary()" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.88rem;">
-                        </div>
-                        <div class="col-md-4 col-6">
-                            <label for="walkin-children" class="form-label fw-semibold" style="color: #334155; font-size: 0.84rem;">Tổng trẻ em</label>
-                            <input type="number" id="walkin-children" class="form-control" inputmode="numeric" step="1" value="0" min="0" max="200" oninput="renderWalkinSummary()" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.88rem;">
-                        </div>
-                    </div>
-
-                    <div class="p-3 mb-3" style="background: #f8fafc; border: 1px solid rgba(0,0,0,0.08); border-radius: 14px;">
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <div>
-                                <span class="fw-bold" id="modal-rooms-label" style="color: #0f172a; font-size: 0.88rem;">Chọn nhanh nhiều phòng tại quầy:</span>
-                                <span class="badge ms-1" id="walkin-avail-badge" style="background: #e2e8f0; color: #334155; font-weight: 600; border-radius: 999px;">Đang kiểm tra...</span>
-                            </div>
-                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                <div class="input-group input-group-sm" style="width: 215px;">
-                                    <input type="number" id="walkin-quick-total-rooms" class="form-control" min="1" max="100" placeholder="Số phòng (VD: 10)" aria-label="Nhập nhanh tổng số phòng cần lấy" style="border-radius: 8px 0 0 8px; font-size: 0.8rem;">
-                                    <button type="button" class="btn btn-dark fw-semibold" onclick="applyQuickTotalWalkinRooms()" style="border-radius: 0 8px 8px 0; font-size: 0.78rem;">Chọn nhanh</button>
-                                </div>
-                                <button type="button" class="btn btn-sm btn-outline-dark fw-semibold" onclick="autoPickWalkinRoomsByGuests()" style="border-radius: 8px; font-size: 0.78rem;">
-                                    <i class="bi bi-magic me-1"></i>Gợi ý đủ khách
-                                </button>
-                                <button type="button" class="btn btn-sm btn-link text-danger text-decoration-none p-0 ms-1" onclick="clearWalkinModalRooms()" style="font-size: 0.78rem;">Bỏ chọn hết</button>
-                            </div>
-                        </div>
-
-                        <div id="walkin-type-qty-list" class="d-flex flex-column gap-2 mb-2"></div>
-
-                        <div class="pt-2 mt-2" style="border-top: 1px dashed rgba(0,0,0,0.08);">
-                            <div class="d-flex align-items-center justify-content-between mb-1">
-                                <span class="small fw-semibold" style="color: #475569; font-size: 0.8rem;">Các phòng sẽ gộp chung vào đơn này:</span>
-                                <button type="button" class="btn btn-sm btn-link text-decoration-none p-0" onclick="toggleWalkinSpecificRoomsBox()" id="walkin-toggle-specific-btn" style="font-size: 0.78rem;">
-                                    Chọn / đổi mã phòng cụ thể
+                                <button type="button" id="walkin-mode-hold" class="wk-mode-card" onclick="setWalkinMode('hold')">
+                                    <span class="wk-mode-icon"><i class="bi bi-calendar2-check"></i></span>
+                                    <span>
+                                        <span class="wk-mode-title">Giữ phòng chờ nhận</span>
+                                        <span class="wk-mode-desc">Khách đặt giữ chỗ trước tại quầy, đến nhận phòng trước 18:00</span>
+                                    </span>
                                 </button>
                             </div>
-                            <div id="modal-rooms-list" class="d-flex flex-wrap gap-1.5" style="gap: 6px;"></div>
-
-                            <div id="walkin-specific-rooms-box" class="mt-2 p-2 bg-white border rounded-3" style="display: none; max-height: 165px; overflow-y: auto;">
-                                <div class="text-muted mb-1" style="font-size: 0.75rem;">Bấm vào mã phòng để bật / tắt phòng cụ thể theo tầng:</div>
-                                <div id="walkin-specific-rooms-grid" class="d-flex flex-wrap" style="gap: 6px;"></div>
+                            <div id="walkin-after18-notice" class="wk-notice" style="display: none;">
+                                <i class="bi bi-clock-history flex-shrink-0"></i>
+                                <span>Đã qua 18:00: khách đến quầy vẫn đặt và nhận nhiều phòng ngay bình thường (chế độ giữ phòng chờ chỉ áp dụng trước 18:00).</span>
                             </div>
-                        </div>
+                        @else
+                            <div class="wk-section-title">Thời gian lưu trú &amp; Số lượng khách</div>
+                        @endif
 
-                        <div id="walkin-summary-bar" class="mt-3 p-2.5 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: #ffffff; border: 1px solid rgba(15,23,42,0.08); border-radius: 10px; font-size: 0.83rem;">
-                            <div>
-                                <strong id="walkin-summary-rooms" style="color: #0f172a;">0 phòng</strong>
-                                <span class="text-muted mx-1">|</span>
-                                <span id="walkin-summary-capacity" style="color: #475569;">Sức chứa: 0 khách</span>
-                                <span id="walkin-summary-status" class="badge ms-1" style="border-radius: 999px;">Chưa chọn phòng</span>
+                        <div class="wk-grid-3">
+                            <div class="wk-field">
+                                <label for="walkin-checkout" class="wk-label">Ngày trả phòng <span class="text-danger">*</span></label>
+                                <input type="date" id="walkin-checkout" class="wk-input" required onchange="onWalkinCheckoutChange()">
                             </div>
-                            <div class="fw-bold" style="color: #0f172a;">
-                                Tạm tính (<span id="walkin-summary-nights">1</span> đêm): <span id="walkin-summary-price" class="text-primary">0 đ</span>
+                            <div class="wk-field">
+                                <label for="walkin-adults" class="wk-label">Tổng người lớn <span class="text-danger">*</span></label>
+                                <input type="number" id="walkin-adults" class="wk-input" inputmode="numeric" step="1" value="1" min="1" max="200" required oninput="renderWalkinSummary()">
+                            </div>
+                            <div class="wk-field">
+                                <label for="walkin-children" class="wk-label">Tổng trẻ em</label>
+                                <input type="number" id="walkin-children" class="wk-input" inputmode="numeric" step="1" value="0" min="0" max="200" oninput="renderWalkinSummary()">
                             </div>
                         </div>
                     </div>
 
-                    <div class="p-3" style="background: #ffffff; border: 1px solid rgba(0,0,0,0.08); border-radius: 14px;">
-                        <div class="fw-bold mb-2" style="color: #0f172a; font-size: 0.86rem;">Thông tin người đại diện đặt phòng (1 người đại diện cho cả đoàn)</div>
-                        <div class="row g-3">
-                            <div class="col-md-6 col-12">
-                                <label for="walkin-name" class="form-label fw-semibold" style="color: #334155; font-size: 0.84rem;">Họ và tên khách đại diện <span class="text-danger">*</span></label>
-                                <input type="text" id="walkin-name" class="form-control" placeholder="Nguyễn Văn A" required style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.88rem;">
+                    <!-- Khối 2: Chọn số lượng phòng -->
+                    <div class="wk-section wk-section--muted">
+                        <div class="wk-quick-head">
+                            <div class="wk-quick-title-wrap">
+                                <span class="wk-section-title" id="modal-rooms-label">Chọn phòng trống</span>
+                                <span class="wk-avail-pill" id="walkin-avail-badge">Đang kiểm tra...</span>
                             </div>
-                            <div class="col-md-6 col-12">
-                                <label for="walkin-phone" class="form-label fw-semibold" style="color: #334155; font-size: 0.84rem;">Số điện thoại <span class="text-danger">*</span></label>
-                                <input type="tel" id="walkin-phone" class="form-control" inputmode="numeric" pattern="0[0-9]{9}" maxlength="10" data-digits-only placeholder="0901234567" required style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.88rem;">
+                            <div class="wk-quick-controls">
+                                <input type="number" id="walkin-quick-total-rooms" class="wk-input wk-quick-input" min="1" max="100" placeholder="Số phòng (VD: 10)" aria-label="Nhập nhanh tổng số phòng cần lấy">
+                                <button type="button" class="wk-btn wk-btn-dark" onclick="applyQuickTotalWalkinRooms()">
+                                    Chọn nhanh
+                                </button>
+                                <button type="button" class="wk-btn wk-btn-clear" onclick="clearWalkinModalRooms()">
+                                    Bỏ chọn
+                                </button>
                             </div>
-                            <div class="col-12">
-                                <label for="walkin-email" class="form-label fw-semibold" style="color: #334155; font-size: 0.84rem;">Email (Không bắt buộc)</label>
-                                <input type="email" id="walkin-email" class="form-control" placeholder="nguyenvana@gmail.com" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.88rem;">
+                        </div>
+
+                        <div id="walkin-type-qty-list" class="wk-type-list"></div>
+
+                        <div class="wk-selected-area">
+                            <div class="wk-selected-head">
+                                <span class="wk-label" style="color: #475569;">Danh sách mã phòng gộp chung trong đơn:</span>
+                                <button type="button" class="wk-btn wk-btn-outline" style="height: 32px; padding: 0 13px; font-size: 12px;" onclick="toggleWalkinSpecificRoomsBox()" id="walkin-toggle-specific-btn">
+                                    <i class="bi bi-sliders2"></i>
+                                    <span>Đổi mã phòng cụ thể</span>
+                                </button>
+                            </div>
+                            <div id="modal-rooms-list" class="wk-chips-wrap"></div>
+
+                            <div id="walkin-specific-rooms-box" class="wk-specific-box" style="display: none;">
+                                <div class="wk-section-sub" style="margin: 0;">Bấm vào từng mã phòng bên dưới để bật hoặc tắt theo tầng mong muốn:</div>
+                                <div id="walkin-specific-rooms-grid" class="wk-specific-grid"></div>
+                            </div>
+                        </div>
+
+                        <div id="walkin-summary-bar" class="wk-summary-bar">
+                            <div class="wk-summary-left">
+                                <strong id="walkin-summary-rooms" style="color: #0f172a;">0 phòng đã chọn</strong>
+                                <span style="color: #cbd5e1;">•</span>
+                                <span id="walkin-summary-capacity">Sức chứa: 0 khách</span>
+                                <span id="walkin-summary-status" class="wk-status-pill">Chưa chọn phòng</span>
+                            </div>
+                            <div class="wk-summary-right">
+                                Tạm tính (<span id="walkin-summary-nights">1</span> đêm): <span id="walkin-summary-price">0 đ</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Khối 3: Người đại diện -->
+                    <div class="wk-section">
+                        <div style="margin-bottom: 14px;">
+                            <div class="wk-section-title">Thông tin người đại diện đặt phòng</div>
+                            <p class="wk-section-sub">Chỉ cần nhập thông tin 1 người đại diện duy nhất cho toàn bộ các phòng đã chọn.</p>
+                        </div>
+                        <div class="wk-grid-2">
+                            <div class="wk-field">
+                                <label for="walkin-name" class="wk-label">Họ và tên người đại diện <span class="text-danger">*</span></label>
+                                <input type="text" id="walkin-name" class="wk-input" placeholder="Nguyễn Văn A" required>
+                            </div>
+                            <div class="wk-field">
+                                <label for="walkin-phone" class="wk-label">Số điện thoại liên hệ <span class="text-danger">*</span></label>
+                                <input type="tel" id="walkin-phone" class="wk-input" inputmode="numeric" pattern="0[0-9]{9}" maxlength="10" data-digits-only placeholder="0901234567" required>
+                            </div>
+                            <div class="wk-field" style="grid-column: 1 / -1;">
+                                <label for="walkin-email" class="wk-label">Địa chỉ Email (Không bắt buộc)</label>
+                                <input type="email" id="walkin-email" class="wk-input" placeholder="nguyenvana@gmail.com">
                             </div>
                         </div>
                     </div>
                 </form>
             </div>
-            <div class="modal-footer px-4 py-3 d-flex justify-content-end gap-2" style="background: #f8fafc; border-top: 1px solid rgba(0,0,0,0.06);">
-                <button type="button" class="btn btn-light px-4 fw-medium" data-bs-dismiss="modal" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.1); color: #334155; font-size: 0.88rem;">Hủy</button>
-                <button type="button" id="walkin-submit-btn" class="btn btn-primary px-4 fw-bold" onclick="submitWalkinCheckin()" style="border-radius: 10px; font-size: 0.88rem;">Xác nhận nhận phòng</button>
+            <div class="wk-footer">
+                <button type="button" class="wk-btn wk-btn-footer-cancel" data-bs-dismiss="modal">Hủy bỏ</button>
+                <button type="button" id="walkin-submit-btn" class="wk-btn wk-btn-footer-submit" onclick="submitWalkinCheckin()">Xác nhận nhận phòng ngay</button>
             </div>
         </div>
     </div>
@@ -2335,29 +2903,23 @@
         const nowBtn = document.getElementById('walkin-mode-now');
         const holdBtn = document.getElementById('walkin-mode-hold');
         if (nowBtn) {
-            const active = mode === 'now';
-            nowBtn.style.background = active ? '#0f172a' : '#ffffff';
-            nowBtn.style.color = active ? '#ffffff' : '#334155';
-            nowBtn.style.borderColor = active ? '#0f172a' : 'rgba(0,0,0,0.12)';
+            nowBtn.classList.toggle('is-active', mode === 'now');
         }
         if (holdBtn) {
-            const active = mode === 'hold';
             holdBtn.disabled = !walkinCanHold && INTERNAL_CAPABILITIES.bp_checkin_checkout;
-            holdBtn.style.background = active ? '#0f172a' : (holdBtn.disabled ? '#f1f5f9' : '#ffffff');
-            holdBtn.style.color = active ? '#ffffff' : (holdBtn.disabled ? '#94a3b8' : '#334155');
-            holdBtn.style.borderColor = active ? '#0f172a' : 'rgba(0,0,0,0.12)';
+            holdBtn.classList.toggle('is-active', mode === 'hold' && !holdBtn.disabled);
         }
 
         const after18Notice = document.getElementById('walkin-after18-notice');
         if (after18Notice) {
-            after18Notice.style.display = !walkinCanHold ? 'block' : 'none';
+            after18Notice.style.display = !walkinCanHold ? 'flex' : 'none';
         }
 
         const titleEl = document.getElementById('walkinCheckinModalTitle');
         if (titleEl) {
-            titleEl.innerHTML = mode === 'now'
-                ? '<i class="fa-solid fa-users me-2"></i>Check-in Khách Vãng Lai / Khách Đoàn'
-                : '<i class="fa-solid fa-calendar-plus me-2"></i>Tạo đặt phòng giữ chỗ tại quầy';
+            titleEl.innerText = mode === 'now'
+                ? 'Đặt & Nhận Phòng Ngay Tại Quầy'
+                : 'Tạo Đặt Phòng Giữ Chỗ Tại Quầy';
         }
         renderWalkinSummary();
     }
@@ -2478,26 +3040,26 @@
 
         if (typeListEl) {
             if (walkinAvailableByType.length === 0) {
-                typeListEl.innerHTML = `<div class="text-danger small py-2">Hiện không còn phòng trống nào khả dụng trong khoảng ngày này.</div>`;
+                typeListEl.innerHTML = `<div style="padding: 12px 14px; border-radius: 10px; background: #fef2f2; color: #991b1b; font-size: 12.5px; font-weight: 500;">Hiện không còn phòng trống nào khả dụng trong khoảng ngày lưu trú này.</div>`;
             } else {
                 typeListEl.innerHTML = walkinAvailableByType.map(group => {
                     const selectedInType = group.room_ids.filter(id => selectedSet.has(Number(id))).length;
                     const priceText = new Intl.NumberFormat('vi-VN').format(group.stay_price) + ' đ';
                     return `
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 px-3 bg-white border" style="border-radius: 10px; border-color: rgba(15,23,42,0.08) !important;">
-                            <div>
-                                <div class="fw-semibold" style="color: #0f172a; font-size: 0.85rem;">
-                                    ${escapeWalkinHtml(group.type_name)}
-                                    <span class="badge ms-1" style="background: #f1f5f9; color: #334155; font-weight: 600;">Trống ${group.available_count}</span>
+                        <div class="wk-type-row">
+                            <div class="wk-type-info">
+                                <div class="wk-type-head">
+                                    <span class="wk-type-name">${escapeWalkinHtml(group.type_name)}</span>
+                                    <span class="wk-type-stock">Trống ${group.available_count} phòng</span>
                                 </div>
-                                <div class="text-muted" style="font-size: 0.76rem;">
-                                    Tối đa ${group.max_guests} khách (${group.max_adults} NL, ${group.max_children} TE)/phòng · <strong class="text-dark">${priceText}</strong>/phòng
+                                <div class="wk-type-meta">
+                                    Tối đa ${group.max_guests} khách (${group.max_adults} người lớn, ${group.max_children} trẻ em)/phòng · <strong style="color: #0f172a;">${priceText}</strong>/phòng
                                 </div>
                             </div>
-                            <div class="d-flex align-items-center gap-1">
-                                <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-1" onclick="adjustWalkinTypeQty(${group.room_type_id}, -1)" ${selectedInType <= 0 ? 'disabled' : ''} aria-label="Giảm số phòng ${escapeWalkinHtml(group.type_name)}">-</button>
-                                <input type="number" class="form-control form-control-sm text-center fw-bold" style="width: 58px; border-radius: 8px;" min="0" max="${group.available_count}" value="${selectedInType}" onchange="setWalkinTypeQty(${group.room_type_id}, this.value)" aria-label="Số lượng ${escapeWalkinHtml(group.type_name)}">
-                                <button type="button" class="btn btn-sm btn-outline-dark px-2 py-1" onclick="adjustWalkinTypeQty(${group.room_type_id}, 1)" ${selectedInType >= group.available_count ? 'disabled' : ''} aria-label="Tăng số phòng ${escapeWalkinHtml(group.type_name)}">+</button>
+                            <div class="wk-stepper">
+                                <button type="button" class="wk-step-btn" onclick="adjustWalkinTypeQty(${group.room_type_id}, -1)" ${selectedInType <= 0 ? 'disabled' : ''} aria-label="Giảm số phòng ${escapeWalkinHtml(group.type_name)}">&minus;</button>
+                                <input type="number" class="wk-step-input" min="0" max="${group.available_count}" value="${selectedInType}" onchange="setWalkinTypeQty(${group.room_type_id}, this.value)" aria-label="Số lượng ${escapeWalkinHtml(group.type_name)}">
+                                <button type="button" class="wk-step-btn" onclick="adjustWalkinTypeQty(${group.room_type_id}, 1)" ${selectedInType >= group.available_count ? 'disabled' : ''} aria-label="Tăng số phòng ${escapeWalkinHtml(group.type_name)}">+</button>
                             </div>
                         </div>
                     `;
@@ -2508,12 +3070,12 @@
         const selectedRoomObjects = walkinAvailableRooms.filter(r => selectedSet.has(Number(r.id)));
         if (chipsEl) {
             if (selectedRoomObjects.length === 0) {
-                chipsEl.innerHTML = `<span class="text-muted small">Chưa chọn phòng nào. Hãy nhập số lượng phòng ở trên.</span>`;
+                chipsEl.innerHTML = `<span style="color: #64748b; font-size: 12.2px;">Chưa chọn phòng nào. Hãy nhập tổng số phòng hoặc chọn số lượng từng hạng phòng ở trên.</span>`;
             } else {
                 chipsEl.innerHTML = selectedRoomObjects.map(r => `
-                    <span class="badge d-inline-flex align-items-center gap-1 px-2.5 py-1.5" style="background: #0f172a; color: #ffffff; border-radius: 8px; font-size: 0.8rem; font-weight: 600;">
-                        P.${escapeWalkinHtml(r.room_number)} <span class="fw-normal" style="opacity: 0.75;">(${escapeWalkinHtml(r.type_name)})</span>
-                        <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.55rem;" onclick="toggleWalkinRoomId(${r.id})" aria-label="Bỏ chọn phòng ${escapeWalkinHtml(r.room_number)}"></button>
+                    <span class="wk-room-chip">
+                        <span>P.${escapeWalkinHtml(r.room_number)} <span class="wk-room-chip-type">(${escapeWalkinHtml(r.type_name)})</span></span>
+                        <button type="button" class="wk-chip-remove" onclick="toggleWalkinRoomId(${r.id})" aria-label="Bỏ chọn phòng ${escapeWalkinHtml(r.room_number)}">&times;</button>
                     </span>
                 `).join('');
             }
@@ -2523,9 +3085,8 @@
             gridEl.innerHTML = walkinAvailableRooms.map(r => {
                 const active = selectedSet.has(Number(r.id));
                 return `
-                    <button type="button" class="btn btn-sm px-2.5 py-1 fw-semibold" onclick="toggleWalkinRoomId(${r.id})"
-                        style="border-radius: 8px; font-size: 0.76rem; border: 1px solid ${active ? '#0f172a' : 'rgba(15,23,42,0.15)'}; background: ${active ? '#0f172a' : '#f8fafc'}; color: ${active ? '#ffffff' : '#334155'};">
-                        T${r.floor} · P.${escapeWalkinHtml(r.room_number)}
+                    <button type="button" class="wk-room-pill ${active ? 'is-selected' : ''}" onclick="toggleWalkinRoomId(${r.id})">
+                        Tầng ${r.floor} · P.${escapeWalkinHtml(r.room_number)}
                     </button>
                 `;
             }).join('');
@@ -2625,62 +3186,6 @@
         const adultsInput = document.getElementById('walkin-adults');
         if (adultsInput && (parseInt(adultsInput.value, 10) || 0) < desired) {
             adultsInput.value = desired;
-        }
-        renderWalkinRoomSelector();
-    }
-
-    function autoPickWalkinRoomsByGuests() {
-        const adults = Math.max(1, parseInt(document.getElementById('walkin-adults')?.value, 10) || 1);
-        const children = Math.max(0, parseInt(document.getElementById('walkin-children')?.value, 10) || 0);
-        const totalGuestsNeeded = adults + children;
-
-        if (walkinAvailableRooms.length === 0) {
-            showToast('Hiện không còn phòng trống nào khả dụng.', 'bg-danger');
-            return;
-        }
-
-        const sortedCandidates = [...walkinAvailableRooms].sort((a, b) => {
-            if (b.max_guests !== a.max_guests) return b.max_guests - a.max_guests;
-            if (a.floor !== b.floor) return a.floor - b.floor;
-            return String(a.room_number).localeCompare(String(b.room_number), 'vi', { numeric: true });
-        });
-
-        const chosen = [];
-        let capGuests = 0;
-        let capAdults = 0;
-        let capChildren = 0;
-
-        for (const room of sortedCandidates) {
-            if (capGuests >= totalGuestsNeeded && capAdults >= adults && capChildren >= children) {
-                break;
-            }
-            if (children > capChildren && room.max_children <= 0 && sortedCandidates.some(r => !chosen.includes(r.id) && r.max_children > 0)) {
-                continue;
-            }
-            chosen.push(Number(room.id));
-            capGuests += room.max_guests;
-            capAdults += room.max_adults;
-            capChildren += room.max_children;
-        }
-
-        if (capGuests < totalGuestsNeeded || capAdults < adults || capChildren < children) {
-            for (const room of sortedCandidates) {
-                if (capGuests >= totalGuestsNeeded && capAdults >= adults && capChildren >= children) break;
-                if (!chosen.includes(Number(room.id))) {
-                    chosen.push(Number(room.id));
-                    capGuests += room.max_guests;
-                    capAdults += room.max_adults;
-                    capChildren += room.max_children;
-                }
-            }
-        }
-
-        walkinModalSelectedIds = chosen;
-        const quickInput = document.getElementById('walkin-quick-total-rooms');
-        if (quickInput) quickInput.value = chosen.length;
-
-        if (capGuests < totalGuestsNeeded || capAdults < adults || capChildren < children) {
-            showToast('Toàn bộ số phòng trống hiện tại vẫn chưa đủ sức chứa cho đoàn khách này.', 'bg-warning text-dark');
         }
         renderWalkinRoomSelector();
     }
