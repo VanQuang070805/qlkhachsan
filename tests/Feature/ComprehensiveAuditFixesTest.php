@@ -494,7 +494,14 @@ class ComprehensiveAuditFixesTest extends TestCase
             'verified' => true,
         ]);
 
-        // Form on forgot_password.blade.php uses data-inline-validation -> fetch with Accept: application/json
+        // Unregistered email returns 422 inline validation error on 'email' and does NOT redirect to OTP screen
+        $this->postJson(route('password.forgot'), [
+            'email' => 'unregistered-typo@example.test',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+        $this->assertNull(session('reset_email'));
+
+        // Registered customer email returns 200 JSON redirect to /verify-reset-otp without error
         $res = $this->postJson(route('password.forgot'), [
             'email' => $customer->email,
         ]);

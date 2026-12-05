@@ -778,14 +778,13 @@ class SecurityFlowsTest extends TestCase
 
         $existing = $this->post(route('password.forgot'), ['email' => $customer->email]);
         $existing->assertRedirect(route('password.verify-otp'))
-            ->assertSessionHas('success', 'Nếu email tồn tại, mã OTP đã được gửi đến hộp thư của bạn.')
+            ->assertSessionHas('success')
             ->assertSessionMissing('error');
 
         \Illuminate\Support\Facades\Mail::shouldReceive('raw')->never();
-        $missing = $this->post(route('password.forgot'), ['email' => 'missing@example.com']);
-        $missing->assertRedirect(route('password.verify-otp'))
-            ->assertSessionHas('success', 'Nếu email tồn tại, mã OTP đã được gửi đến hộp thư của bạn.')
-            ->assertSessionMissing('error');
+        $missing = $this->from(route('password.forgot'))->post(route('password.forgot'), ['email' => 'missing@example.com']);
+        $missing->assertRedirect(route('password.forgot'))
+            ->assertSessionHasErrors('email');
     }
 
     public function test_reset_otp_page_receives_the_session_email_and_requires_reset_context(): void

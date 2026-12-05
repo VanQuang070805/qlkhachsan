@@ -330,27 +330,32 @@ class AuthController extends Controller
         ]);
 
         session()->forget(['reset_email', 'reset_verified', 'reset_verified_at', 'reset_otp_attempts']);
-        session(['reset_email' => $request->email, 'last_otp_sent' => time()]);
         $user = User::where('role', 'customer')->where('email', $request->email)->first();
 
-        // Luôn trả lời thành công để tránh user enumeration
-        if ($user) {
-            $isLocked = ($user->role !== 'customer' && !$user->verified) || ($user->role === 'customer' && !$user->verified && !$user->otp_code);
-            if (!$isLocked) {
-                [$otp, $expiresAt] = $this->generateOtp();
-
-                $user->update([
-                    'otp_code'       => Hash::make($otp),
-                    'otp_expires_at' => $expiresAt,
-                ]);
-
-                $this->scheduleOtpEmail($user, $otp, 'Đặt lại mật khẩu Rosaliza Hotel');
-            }
-        } else {
-            Hash::make(bin2hex(random_bytes(16)));
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'email' => 'Email này chưa được đăng ký tài khoản khách hàng. Vui lòng kiểm tra lại.',
+            ]);
         }
 
-        session()->flash('success', 'Nếu email tồn tại, mã OTP đã được gửi đến hộp thư của bạn.');
+        $isLocked = ! $user->verified && ! $user->otp_code;
+        if ($isLocked) {
+            throw ValidationException::withMessages([
+                'email' => 'Tài khoản này đã bị khóa. Vui lòng liên hệ quản trị viên.',
+            ]);
+        }
+
+        session(['reset_email' => $user->email, 'last_otp_sent' => time()]);
+        [$otp, $expiresAt] = $this->generateOtp();
+
+        $user->update([
+            'otp_code'       => Hash::make($otp),
+            'otp_expires_at' => $expiresAt,
+        ]);
+
+        $this->scheduleOtpEmail($user, $otp, 'Đặt lại mật khẩu Rosaliza Hotel');
+
+        session()->flash('success', 'Mã OTP khôi phục mật khẩu đã được gửi đến ' . $user->email . '.');
 
         if ($request->expectsJson()) {
             return response()->json([
