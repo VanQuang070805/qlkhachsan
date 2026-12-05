@@ -519,4 +519,142 @@ class ComprehensiveAuditFixesTest extends TestCase
             ->assertSee('id="otp-form"', false)
             ->assertSee('Xác nhận mã OTP');
     }
+
+    public function test_group_walkin_multi_room_checkin_works_after_18h_for_10_rooms_and_20_guests_under_single_representative(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-10 20:30:00', 'Asia/Ho_Chi_Minh'));
+
+        $staffRole = Role::firstOrCreate(['slug' => 'receptionist'], ['name' => 'Lễ tân']);
+        $staff = User::create([
+            'username' => 'group_walkin_staff',
+            'fullname' => 'Le Tan Doan Khach',
+            'email' => 'group-walkin-staff@example.test',
+            'password' => Hash::make('123456'),
+            'role' => 'receptionist',
+            'role_id' => $staffRole->id,
+            'verified' => true,
+        ]);
+        \Illuminate\Support\Facades\DB::table('user_permissions')->insert([
+            ['user_id' => $staff->id, 'permission_key' => User::PERMISSIONS_CONFIGURED_MARKER],
+            ['user_id' => $staff->id, 'permission_key' => 'bp_view_schedule'],
+            ['user_id' => $staff->id, 'permission_key' => 'bp_create_booking'],
+            ['user_id' => $staff->id, 'permission_key' => 'bp_checkin_checkout'],
+        ]);
+
+        $doubleType = RoomType::create([
+            'type_name' => 'Deluxe Double Đoàn',
+            'price' => 800000,
+            'max_adults' => 2,
+            'max_children' => 1,
+            'max_guests' => 3,
+        ]);
+
+        $availableRooms = collect();
+        for ($i = 1; $i <= 12; $i++) {
+            $availableRooms->push(Room::create([
+                'room_number' => '6' . str_pad((string) $i, 2, '0', STR_PAD_LEFT),
+                'room_type_id' => $doubleType->id,
+                'floor' => 6,
+                'status' => Room::STATUS_AVAILABLE,
+            ]));
+        }
+
+        // Room 612 has a confirmed reservation starting tomorrow (2026-12-11 -> 2026-12-12)
+        $futureConflictRoom = $availableRooms->last();
+        $futureBooking = Booking::create([
+            'customer_name' => 'Khach Dat Ngay Mai',
+            'customer_phone' => '0988777666',
+            'customer_email' => 'tomorrow@example.test',
+            'check_in' => '2026-12-11',
+            'check_out' => '2026-12-12',
+            'adult_count' => 2,
+            'child_count' => 0,
+            'total_price' => 800000,
+            'deposit_amount' => 400000,
+            'payment_method' => 'vietqr',
+            'payment_status' => 'paid',
+            'status' => 'confirmed',
+        ]);
+        $futureBooking->rooms()->attach($futureConflictRoom->id);
+
+        $staffSession = [
+            'staff_user_id' => $staff->id,
+            'user_id' => $staff->id,
+            'staff_user' => ['id' => $staff->id, 'role' => 'receptionist', 'verified' => true],
+            'user' => ['id' => $staff->id, 'role' => 'receptionist', 'verified' => true],
+        ];
+
+        // 1. Staff room board renders the new multi-room quick booking button
+        $this->withSession($staffSession)->actingAs($staff)
+            ->get(route('staff.bookings'))
+            ->assertOk()
+            ->assertSee('Đặt / Nhận nhiều phòng')
+            ->assertSee('walkin-quick-total-rooms', false);
+
+        // 2. For a 2-night group stay (2026-12-10 -> 2026-12-12), available-rooms excludes Room 612 (only 11 rooms free) and reports can_hold = false at 20:30
+        $availRes = $this->withSession($staffSession)->actingAs($staff)
+            ->getJson(route('staff.reception.available-rooms', ['check_out' => '2026-12-12']))
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('can_hold', false)
+            ->assertJsonPath('total_available', 11)
+            ->assertJsonPath('nights', 2);
+
+        $returnedRoomIds = collect($availRes->json('rooms'))->pluck('id')->all();
+        $this->assertNotContains($futureConflictRoom->id, $returnedRoomIds);
+
+        // 3. Holding ('hold') after 18:00 is still blocked per hotel policy
+        $tenRoomIds = array_slice($returnedRoomIds, 0, 10);
+        $this->withSession($staffSession)->actingAs($staff)
+            ->postJson(route('staff.reception.walkin'), [
+                'room_ids' => $tenRoomIds,
+                'customer_name' => 'Truong Doan Nguyen Van Hung',
+                'customer_phone' => '0909111222',
+                'walkin_type' => 'hold',
+                'adult_count' => 20,
+                'child_count' => 0,
+                'check_out' => '2026-12-12',
+            ])->assertStatus(422);
+
+        // 4. Under-capacity (25 adults in 10 double rooms of max 2 adults = 20 max adults) is rejected
+        $this->withSession($staffSession)->actingAs($staff)
+            ->postJson(route('staff.reception.walkin'), [
+                'room_ids' => $tenRoomIds,
+                'customer_name' => 'Truong Doan Nguyen Van Hung',
+                'customer_phone' => '0909111222',
+                'walkin_type' => 'now',
+                'adult_count' => 25,
+                'child_count' => 0,
+                'check_out' => '2026-12-12',
+            ])->assertStatus(422);
+
+        // 5. Immediate group walk-in ('now') at 20:30 for 10 rooms & 20 guests under 1 representative succeeds in ONE click!
+        $checkinRes = $this->withSession($staffSession)->actingAs($staff)
+            ->postJson(route('staff.reception.walkin'), [
+                'room_ids' => $tenRoomIds,
+                'customer_name' => 'Truong Doan Nguyen Van Hung',
+                'customer_phone' => '0909111222',
+                'customer_email' => 'hung.doan@example.test',
+                'walkin_type' => 'now',
+                'adult_count' => 20,
+                'child_count' => 5,
+                'check_out' => '2026-12-12',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('room_count', 10)
+            ->assertJsonPath('total_price', 16000000);
+
+        $groupBookingId = $checkinRes->json('booking_id');
+        $groupBooking = Booking::with('rooms')->findOrFail($groupBookingId);
+
+        $this->assertSame('checked_in', $groupBooking->status);
+        $this->assertSame('Truong Doan Nguyen Van Hung', $groupBooking->customer_name);
+        $this->assertSame(20, (int) $groupBooking->adult_count);
+        $this->assertSame(5, (int) $groupBooking->child_count);
+        $this->assertCount(10, $groupBooking->rooms);
+        $this->assertSame(10, Room::whereIn('id', $tenRoomIds)->where('status', Room::STATUS_OCCUPIED)->count());
+
+        $this->travelBack();
+    }
 }

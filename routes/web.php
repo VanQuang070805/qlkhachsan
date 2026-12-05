@@ -181,6 +181,7 @@ $registerInternalOperationalRoutes = function (): void {
     // API sơ đồ phòng lễ tân
     Route::get('/cancellations', [ReceptionController::class, 'cancellations'])->middleware('permission:tn_refund')->name('cancellations');
     Route::get('/reception/today-booking', [ReceptionController::class, 'getTodayBooking'])->middleware('permission:bp_view_schedule')->name('reception.today-booking');
+    Route::get('/reception/available-rooms', [ReceptionController::class, 'availableWalkinRooms'])->middleware('permission:bp_view_schedule')->name('reception.available-rooms');
     Route::get('/reception/booking-by-scan', [ReceptionController::class, 'getBookingByScan'])->middleware('permission:bp_checkin_checkout')->name('reception.booking-by-scan');
     Route::post('/reception/walkin', [ReceptionController::class, 'walkinCheckin'])->middleware('permission:bp_create_booking')->name('reception.walkin');
     Route::post('/reception/extend', [ReceptionController::class, 'extendStay'])->middleware('permission:bp_extend_stay')->name('reception.extend');
