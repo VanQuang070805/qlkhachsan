@@ -36,17 +36,80 @@
 .rbac-save:disabled{opacity:.5;cursor:not-allowed}
 .rbac-empty{padding:40px 20px;text-align:center;color:#64748b}
 .rbac-tools{display:flex;align-items:center;gap:8px}
-.rbac-role-assign-card{display:block!important;padding:16px 18px;margin:0 0 18px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}
-.rbac-assign-label{display:block;margin:0 0 8px;color:#1e293b;font-size:13px;font-weight:700;line-height:1.35}
-.rbac-assign-controls{display:flex;align-items:center;gap:12px}
-.rbac-assign-select{flex:1 1 auto;min-width:0;width:auto!important;height:42px!important;min-height:42px!important;padding:0 38px 0 14px!important;border:1px solid #cbd5e1!important;border-radius:10px!important;background-color:#ffffff!important;color:#0f172a!important;font-size:13.5px!important;font-weight:600!important;box-shadow:none!important}
-.rbac-assign-select:focus{border-color:#4880FF!important;outline:none!important;box-shadow:0 0 0 3px rgba(72,128,255,.14)!important}
-.rbac-assign-btn{flex:0 0 auto;height:42px!important;padding:0 20px!important;border:none!important;border-radius:10px!important;background:#4880FF!important;color:#ffffff!important;font-size:13.5px!important;font-weight:700!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;white-space:nowrap!important;box-shadow:0 4px 12px rgba(72,128,255,.22)!important;cursor:pointer;transition:all .18s ease!important}
-.rbac-assign-btn:hover{background:#386fe8!important;transform:translateY(-1px)!important;box-shadow:0 6px 16px rgba(72,128,255,.3)!important}
-.rbac-assign-hint{display:block;margin:8px 0 0;color:#64748b;font-size:12px;line-height:1.45}
+body.internal-shell #rbacRoleAssignForm{
+    display:flex!important;
+    align-items:center!important;
+    justify-content:space-between!important;
+    flex-wrap:wrap!important;
+    gap:12px 16px!important;
+    padding:12px 16px!important;
+    margin:0 0 18px!important;
+    border:1px solid #e2e8f0!important;
+    border-radius:12px!important;
+    background:#f8fafc!important;
+}
+body.internal-shell #rbacRoleAssignForm .rbac-assign-left{
+    display:inline-flex!important;
+    align-items:center!important;
+    flex-wrap:wrap!important;
+    gap:10px!important;
+}
+body.internal-shell #rbacRoleAssignForm .rbac-assign-label{
+    margin:0!important;
+    color:#202224!important;
+    font-size:13.5px!important;
+    font-weight:700!important;
+    white-space:nowrap!important;
+}
+body.internal-shell #rbacRoleAssignForm select.rbac-assign-select{
+    width:210px!important;
+    min-width:180px!important;
+    max-width:260px!important;
+    height:38px!important;
+    min-height:38px!important;
+    padding:0 12px!important;
+    border:1px solid #cbd5e1!important;
+    border-radius:8px!important;
+    background:#ffffff!important;
+    color:#202224!important;
+    font-size:13.5px!important;
+    font-weight:600!important;
+    appearance:auto!important;
+    -webkit-appearance:menulist!important;
+    box-shadow:none!important;
+}
+body.internal-shell #rbacRoleAssignForm button.rbac-assign-btn{
+    height:38px!important;
+    min-height:38px!important;
+    padding:0 16px!important;
+    border:none!important;
+    border-radius:8px!important;
+    background:#4880FF!important;
+    color:#ffffff!important;
+    font-size:13.5px!important;
+    font-weight:700!important;
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:6px!important;
+    white-space:nowrap!important;
+    box-shadow:0 3px 10px rgba(72,128,255,.2)!important;
+    cursor:pointer!important;
+}
+body.internal-shell #rbacRoleAssignForm button.rbac-assign-btn:hover{
+    background:#386fe8!important;
+    color:#ffffff!important;
+    transform:translateY(-1px)!important;
+}
+body.internal-shell #rbacRoleAssignForm .rbac-assign-hint{
+    margin:0!important;
+    color:#64748b!important;
+    font-size:12px!important;
+    line-height:1.4!important;
+}
 .rbac-modal input[type=text]{width:100%;min-height:40px;padding:8px 11px;border:1px solid #d1d5db;border-radius:9px;background:#fff;color:#111827}.rbac-modal .modal-content{overflow:hidden;border:1px solid #dfe5eb;border-radius:16px;box-shadow:0 24px 72px rgba(15,23,42,.2)}.rbac-modal__head{display:grid;grid-template-columns:62px 1fr 28px;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid #edf0f3}.rbac-modal__head h2{margin:0;text-align:center;color:#17212b;font-size:.98rem;font-weight:700}.rbac-modal__lights{display:flex;gap:7px}.rbac-modal__lights .ctrl-dot{width:12px;height:12px;flex:0 0 12px;border:1px solid rgba(0,0,0,.12);border-radius:50%}.rbac-modal__close{display:grid;width:26px;height:26px;padding:0;place-items:center;justify-self:end;border:0;border-radius:50%;background:#f1f5f9;color:#526171;font-size:1.15rem;line-height:1}.rbac-modal__body{padding:20px}.rbac-modal__footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid #edf0f3;background:#f8fafc}.rbac-modal .room-field-error{display:block;margin-top:5px;color:#b42318;font-size:.75rem}
 @media(max-width:850px){.rbac-shell{grid-template-columns:1fr}.rbac-side{border-right:0;border-bottom:1px solid #e5e7eb}.rbac-account-list{max-height:270px}.rbac-main{padding:18px}}
-@media(max-width:560px){.rbac-tools{flex-wrap:wrap;justify-content:flex-end}.rbac-assign-controls{flex-direction:column;align-items:stretch}.rbac-assign-select,.rbac-assign-btn{width:100%!important}.rbac-modal__body{padding:16px}.rbac-modal__footer{padding:12px 16px}}
+@media(max-width:560px){.rbac-tools{flex-wrap:wrap;justify-content:flex-end}body.internal-shell #rbacRoleAssignForm .rbac-assign-left{width:100%}body.internal-shell #rbacRoleAssignForm select.rbac-assign-select,body.internal-shell #rbacRoleAssignForm button.rbac-assign-btn{width:100%!important;max-width:none!important}.rbac-modal__body{padding:16px}.rbac-modal__footer{padding:12px 16px}}
 </style>
 @endpush
 
@@ -107,12 +170,12 @@
             @if($isAdminAccount)
                 <p class="rbac-note">Tài khoản quản trị viên luôn có toàn quyền.</p>
             @else
-                <form class="rbac-role-assign-card" method="POST" action="{{ route('admin.roles.profile.assign', $selected) }}">
+                <form id="rbacRoleAssignForm" method="POST" action="{{ route('admin.roles.profile.assign', $selected) }}">
                     @csrf
                     @method('PATCH')
-                    <label class="rbac-assign-label" for="assign-role-profile">Nhóm vai trò áp dụng cho tài khoản</label>
-                    <div class="rbac-assign-controls">
-                        <select id="assign-role-profile" name="profile" class="form-select rbac-assign-select" required>
+                    <div class="rbac-assign-left">
+                        <label class="rbac-assign-label" for="assign-role-profile">Nhóm vai trò:</label>
+                        <select id="assign-role-profile" name="profile" class="rbac-assign-select" required>
                             @foreach($roles->whereNotIn('slug', ['admin', 'customer']) as $assignableRole)
                                 <option value="{{ $assignableRole->slug }}" @selected(($selectedRole?->slug ?? $selected->role) === $assignableRole->slug)>
                                     {{ $assignableRole->name }}
@@ -124,7 +187,7 @@
                             <span>Áp dụng nhóm vai trò</span>
                         </button>
                     </div>
-                    <span class="rbac-assign-hint">Chuyển sang nhóm vai trò khác sẽ đồng bộ lại bộ quyền chuẩn của nhóm đó cho nhân sự này.</span>
+                    <span class="rbac-assign-hint">Đồng bộ quyền chuẩn của nhóm đã chọn cho tài khoản này.</span>
                 </form>
 
                 @if($hasUserPermissionOverride)
