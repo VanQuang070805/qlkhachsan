@@ -273,24 +273,26 @@ class BookingController extends Controller
         $rawRoomType = $filters['room_type'] ?? null;
         $roomTypeId = is_numeric($rawRoomType) && (int) $rawRoomType > 0 ? (int) $rawRoomType : null;
         $q = trim((string) ($filters['q'] ?? ''));
-        $searchTerm = preg_replace('/^(mã|ma|đơn|don|phòng|phong|p\.|#)\s*/iu', '', $q) ?? $q;
+        $searchTerm = preg_replace('/^(?:(?:mã|ma)\s*(?:đơn|don)?|(?:đơn|don)|(?:phòng|phong)|p\.|#)+\s*#?\s*/iu', '', $q) ?? $q;
         $searchTerm = trim(ltrim($searchTerm, '#'));
+        $escapedSearchTerm = addcslashes($searchTerm, '%_\\');
         $noShows = app(\App\Services\ExpireNoShowBookings::class);
         Booking::query()->where('user_id', Auth::id())->where('status', 'confirmed')
             ->whereDate('check_in', '<=', now('Asia/Ho_Chi_Minh')->toDateString())
             ->pluck('id')->each(fn ($id) => $noShows->cancelIfDue((int) $id));
 
-        $applySearchAndTypeFilter = function ($query) use ($roomTypeId, $searchTerm) {
+        $applySearchAndTypeFilter = function ($query) use ($roomTypeId, $searchTerm, $escapedSearchTerm) {
             $query->when($roomTypeId, function ($qBuilder) use ($roomTypeId) {
                 $qBuilder->whereHas('rooms', fn ($rooms) => $rooms->where('rooms.room_type_id', $roomTypeId));
-            })->when($searchTerm !== '', function ($qBuilder) use ($searchTerm) {
-                $qBuilder->where(function ($match) use ($searchTerm) {
-                    $match->where('customer_name', 'like', "%{$searchTerm}%")
-                        ->orWhere('customer_phone', 'like', "%{$searchTerm}%")
-                        ->orWhereHas('rooms', fn ($rooms) => $rooms->where('rooms.room_number', 'like', "%{$searchTerm}%")
-                            ->orWhereHas('roomType', fn ($types) => $types->where('room_types.type_name', 'like', "%{$searchTerm}%")));
+            })->when($searchTerm !== '', function ($qBuilder) use ($searchTerm, $escapedSearchTerm) {
+                $qBuilder->where(function ($match) use ($searchTerm, $escapedSearchTerm) {
+                    $match->where('customer_name', 'like', "%{$escapedSearchTerm}%")
+                        ->orWhere('customer_phone', 'like', "%{$escapedSearchTerm}%")
+                        ->orWhereHas('rooms', fn ($rooms) => $rooms->where(fn ($roomMatch) => $roomMatch
+                            ->where('rooms.room_number', 'like', "%{$escapedSearchTerm}%")
+                            ->orWhereHas('roomType', fn ($types) => $types->where('room_types.type_name', 'like', "%{$escapedSearchTerm}%"))));
                     if (ctype_digit($searchTerm)) {
-                        $match->orWhereKey((int) $searchTerm);
+                        $match->orWhere('bookings.id', (int) $searchTerm);
                     }
                 });
             });

@@ -1234,7 +1234,7 @@ function applyClientSideBookingFilter() {
     const searchInput = document.getElementById('bookingSearchInput');
     const roomTypeSelect = document.getElementById('bookingRoomTypeSelect');
     const rawQuery = (searchInput?.value || '').trim().toLowerCase();
-    const cleanedQuery = rawQuery.replace(/^(mã|ma|đơn|don|phòng|phong|p\.|#)\s*/i, '').replace(/^#/, '').trim();
+    const cleanedQuery = rawQuery.replace(/^(?:(?:mã|ma)\s*(?:đơn|don)?|(?:đơn|don)|(?:phòng|phong)|p\.|#)+\s*#?\s*/i, '').replace(/^#/, '').trim();
     const selectedTypeId = (roomTypeSelect?.value || '').trim();
 
     const cards = document.querySelectorAll('#bookingCardsContainer .booking-card-horizontal');

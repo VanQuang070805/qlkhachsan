@@ -529,6 +529,20 @@ class RosalizaUnifiedRemediationTest extends TestCase
             ->get(route('booking.mine', ['room_type' => $otherType->id]));
         $filteredEmpty->assertOk()->assertDontSee('Mã đơn #'.$booking->id);
 
+        // Searching by numeric ID, #ID, "Mã đơn #ID", room number, and non-matching room type works without 500 error
+        foreach ([(string) $booking->id, '#'.$booking->id, 'Mã đơn #'.$booking->id, (string) $roomA->room_number] as $queryTerm) {
+            $this->actingAs($customer)
+                ->withSession($customerSession)
+                ->get(route('booking.mine', ['q' => $queryTerm]))
+                ->assertOk()
+                ->assertSee('Mã đơn #'.$booking->id);
+        }
+        $this->actingAs($customer)
+            ->withSession($customerSession)
+            ->get(route('booking.mine', ['q' => $otherType->type_name]))
+            ->assertOk()
+            ->assertDontSee('Mã đơn #'.$booking->id);
+
         // Item 2: Enriched Check-in QR payload contains room info AND passes staff scan endpoint
         $qrPayload = app(\App\Services\CheckInTokenService::class)->qrPayload($booking);
         $this->assertStringContainsString('HOTEL:Rosaliza Hotel', $qrPayload);
