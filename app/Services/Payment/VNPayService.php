@@ -15,7 +15,7 @@ class VNPayService
     {
         $this->tmnCode    = trim((string) config('payment.vnpay.tmn_code', ''));
         $this->hashSecret = trim((string) config('payment.vnpay.hash_secret', ''));
-        $this->url        = trim((string) config('payment.vnpay.url', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'));
+        $this->url        = trim((string) (config('payment.vnpay.url') ?: 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html'));
         $this->returnUrl  = route('webhook.vnpay.return');
     }
 
