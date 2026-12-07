@@ -109,16 +109,35 @@
     .action-pill-btn {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 8px;
         min-height: 42px;
+        margin: 0;
         padding: 0 18px;
         border-radius: 999px;
         font-size: 0.82rem;
         font-weight: 600;
+        line-height: 1.2;
         white-space: nowrap;
         cursor: pointer;
         transition: all 0.18s ease;
         text-decoration: none;
+    }
+    .action-pill-btn .form-check-input {
+        margin: 0 !important;
+        float: none !important;
+        width: 15px;
+        height: 15px;
+        flex-shrink: 0;
+        align-self: center;
+        position: relative;
+        top: -0.5px;
+        cursor: pointer;
+    }
+    .action-pill-btn > span {
+        display: inline-flex;
+        align-items: center;
+        line-height: 1;
     }
     .action-pill-btn.btn-obsidian {
         background: #070709;
@@ -808,8 +827,8 @@
                     </button>
                 @endif
                 @if($permissions['bp_create_booking'])
-                    <label class="action-pill-btn btn-white" id="multi-select-btn" for="multi-select-toggle">
-                        <input class="form-check-input me-1" type="checkbox" id="multi-select-toggle" onchange="toggleMultiSelectMode()" style="cursor: pointer;">
+                    <label class="action-pill-btn btn-white m-0" id="multi-select-btn" for="multi-select-toggle">
+                        <input class="form-check-input m-0" type="checkbox" id="multi-select-toggle" onchange="toggleMultiSelectMode()">
                         <span>Chọn nhiều</span>
                     </label>
                 @endif
