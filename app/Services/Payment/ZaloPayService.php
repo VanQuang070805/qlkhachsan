@@ -47,21 +47,37 @@ class ZaloPayService
 
         $mac = hash_hmac('sha256', $data, $this->key1);
 
-        $response = Http::asForm()->timeout(10)->retry(2, 250)->post($this->endpoint, [
-            'app_id'       => (int) $this->appId,
-            'app_trans_id' => $appTransId,
-            'app_user'     => $appUser,
-            'app_time'     => $appTime,
-            'item'         => $items,
-            'embed_data'   => $embedData,
-            'amount'       => $amount,
-            'description'  => $description,
-            'bank_code'    => '',
-            'callback_url' => route('webhook.zalopay'),
-            'mac'          => $mac,
-        ]);
+        try {
+            $response = Http::asForm()->timeout(10)->retry(2, 250, null, false)->post($this->endpoint, [
+                'app_id'       => (int) $this->appId,
+                'app_trans_id' => $appTransId,
+                'app_user'     => $appUser,
+                'app_time'     => $appTime,
+                'item'         => $items,
+                'embed_data'   => $embedData,
+                'amount'       => $amount,
+                'description'  => $description,
+                'bank_code'    => '',
+                'callback_url' => route('webhook.zalopay'),
+                'mac'          => $mac,
+            ]);
 
-        return $response->json('order_url') ?? route('payment.error', $booking->id);
+            if ($response->successful()) {
+                return (string) ($response->json('order_url') ?: route('payment.error', $booking->id));
+            }
+
+            \Illuminate\Support\Facades\Log::warning('ZaloPay createPaymentUrl rejected', [
+                'booking_id' => $booking->id,
+                'status' => $response->status(),
+            ]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('ZaloPay createPaymentUrl failed', [
+                'booking_id' => $booking->id,
+                'message' => $e->getMessage(),
+            ]);
+        }
+
+        return route('payment.error', $booking->id);
     }
 
     public function verifyRedirectChecksum(array $query): bool

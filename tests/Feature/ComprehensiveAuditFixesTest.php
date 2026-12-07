@@ -969,4 +969,97 @@ class ComprehensiveAuditFixesTest extends TestCase
             ->get('https://rosaliza-admin.duckdns.org/reviews/create?booking_id=' . $booking->id . '&room_type_id=' . $type->id)
             ->assertRedirect('https://rosalizahotel.duckdns.org/reviews/create?booking_id=' . $booking->id . '&room_type_id=' . $type->id);
     }
+
+    public function test_customer_pages_share_homepage_font_vietqr_is_unclipped_and_gateways_handle_403_without_500(): void
+    {
+        $customer = User::create([
+            'username' => 'font_sync_cust',
+            'fullname' => 'Le Hoang Minh',
+            'email' => 'hoang-minh@example.test',
+            'phone' => '0911222333',
+            'password' => Hash::make('secret123'),
+            'role' => 'customer',
+            'verified' => true,
+        ]);
+
+        $type = RoomType::create([
+            'type_name' => 'Grand Deluxe Suite',
+            'price' => 1800000,
+            'max_adults' => 2,
+            'max_children' => 1,
+            'max_guests' => 3,
+        ]);
+        $room = Room::create([
+            'room_number' => '305',
+            'room_type_id' => $type->id,
+            'floor' => 3,
+            'status' => Room::STATUS_AVAILABLE,
+        ]);
+
+        // 1. Homepage, Room Detail (layouts.main), Customer Login (layouts.auth) all load Be Vietnam Pro
+        $this->get(route('home'))->assertOk()->assertSee('family=Be+Vietnam+Pro', false);
+        $this->get(route('rooms.detail', $type->id))->assertOk()->assertSee('family=Be+Vietnam+Pro', false);
+        $this->get(route('login'))->assertOk()
+            ->assertSee('family=Be+Vietnam+Pro', false)
+            ->assertSee('auth-shell--customer', false);
+
+        // Internal login keeps Nunito Sans
+        $this->get(route('staff.login'))->assertOk()
+            ->assertSee('family=Nunito+Sans', false)
+            ->assertSee('auth-shell--internal', false);
+
+        $booking = Booking::create([
+            'user_id' => $customer->id,
+            'customer_name' => 'Le Hoang Minh',
+            'customer_email' => 'hoang-minh@example.test',
+            'customer_phone' => '0911222333',
+            'check_in' => now('Asia/Ho_Chi_Minh')->addDays(4)->toDateString(),
+            'check_out' => now('Asia/Ho_Chi_Minh')->addDays(6)->toDateString(),
+            'adult_count' => 2,
+            'child_count' => 0,
+            'total_price' => 3600000,
+            'deposit_amount' => 1800000,
+            'payment_method' => 'vietqr',
+            'payment_status' => 'pending',
+            'status' => 'pending',
+        ]);
+        $booking->rooms()->attach($room->id);
+
+        $custSession = [
+            'customer_user_id' => $customer->id,
+            'user_id' => $customer->id,
+            'customer_user' => ['id' => $customer->id, 'role' => 'customer', 'verified' => true],
+            'user' => ['id' => $customer->id, 'role' => 'customer', 'verified' => true],
+        ];
+
+        // 2. VietQR screen renders Be Vietnam Pro, unclipped QR image (no scale(1.04) or negative margin), and clear account details
+        $vietqrRes = $this->withSession($custSession)->actingAs($customer)
+            ->get(route('payment.show', $booking->id))
+            ->assertOk()
+            ->assertSee('family=Be+Vietnam+Pro', false)
+            ->assertSee('id="vietQrImage"', false)
+            ->assertSee('Ngân hàng &amp; Chủ tài khoản', false)
+            ->assertSee('Số tài khoản nhận')
+            ->assertSee('1.800.000 đ')
+            ->assertDontSee('scale(1.04)', false)
+            ->assertDontSee('margin: -2.5%', false);
+
+        $this->assertNotEmpty($vietqrRes->getContent());
+
+        // 3. MoMo HTTP 403 (e.g. Geo-IP block) gracefully redirects to payment.error instead of throwing 500
+        config([
+            'payment.momo.partner_code' => 'MOMO',
+            'payment.momo.access_key' => 'F8BBA842ECF85',
+            'payment.momo.secret_key' => 'K951B6PE1waDMi640xX08PD3vg6EkVlz',
+            'payment.momo.endpoint' => 'https://test-payment.momo.vn/v2/gateway/api/create',
+        ]);
+        \Illuminate\Support\Facades\Http::fake([
+            'test-payment.momo.vn/*' => \Illuminate\Support\Facades\Http::response('Forbidden', 403),
+        ]);
+
+        $booking->update(['payment_method' => 'momo']);
+        $this->withSession($custSession)->actingAs($customer)
+            ->get(route('payment.show', $booking->id))
+            ->assertRedirect(route('payment.error', $booking->id));
+    }
 }

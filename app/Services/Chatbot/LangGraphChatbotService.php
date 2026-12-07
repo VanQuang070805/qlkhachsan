@@ -960,6 +960,9 @@ class LangGraphChatbotService
             }
 
             $body = $response->toPsrResponse()->getBody();
+            if ($body->isSeekable()) {
+                $body->rewind();
+            }
             $buffer = '';
             $emittedLength = 0;
             $emittedAny = false;

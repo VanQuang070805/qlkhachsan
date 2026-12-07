@@ -30,16 +30,16 @@
     <link rel="shortcut icon" href="{{ asset('favicon.ico') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600;1,700&family=Instrument+Serif:ital@1&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('styles')
 </head>
-<body class="auth-shell">
 @php
     $isInternalAuth = !empty($portal) || request()->is('staff*', 'admin*', 'internalauth*');
     $internalPortalType = ($portal ?? '') === 'admin' || request()->is('admin*') ? 'admin' : 'staff';
 @endphp
+<body class="auth-shell {{ $isInternalAuth ? 'auth-shell--internal' : 'auth-shell--customer' }}">
 
     @if(!$isInternalAuth)
         {{-- Top Notch Header for Customer Auth Only --}}

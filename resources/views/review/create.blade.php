@@ -67,7 +67,7 @@
 }
 
 .review-hero h1 em {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-style: normal;
     font-weight: 600;
     color: #84632b;

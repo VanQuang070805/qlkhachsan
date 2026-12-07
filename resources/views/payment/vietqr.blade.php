@@ -6,184 +6,320 @@
 @php
     $nights = \Carbon\Carbon::parse($booking->check_in)->diffInDays($booking->check_out) ?: 1;
     $rooms  = $booking->rooms;
+    $bankNames = [
+        '970422' => 'MB Bank (Quân Đội)',
+        '970436' => 'Vietcombank',
+        '970415' => 'VietinBank',
+        '970418' => 'BIDV',
+        '970407' => 'Techcombank',
+        '970416' => 'ACB',
+        '970423' => 'TPBank',
+        '970432' => 'VPBank',
+    ];
+    $bankBin = (string) ($qrData['bank_bin'] ?? '970422');
+    $bankLabel = $bankNames[$bankBin] ?? ('Ngân hàng BIN ' . $bankBin);
+    $remainingAmount = max(0, (float) $booking->total_price - (float) $booking->deposit_amount);
 @endphp
 
-<div class="aeth-canvas" style="min-height: 100vh; padding-top: clamp(128px, 14vh, 168px); padding-bottom: 80px; display: flex; flex-direction: column; justify-content: center; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-    <div style="max-width: 1020px; width: 100%; margin: 0 auto; padding: 0 20px;">
+<style>
+    .vietqr-page-shell {
+        min-height: 100vh;
+        padding-top: clamp(96px, 11vh, 132px);
+        padding-bottom: 44px;
+        font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .vietqr-container {
+        max-width: 980px;
+        width: 100%;
+        margin: 0 auto;
+        padding: 0 16px;
+    }
+    .vietqr-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+        gap: 20px;
+        align-items: start;
+    }
+    .vietqr-main-card,
+    .vietqr-side-card {
+        background: #ffffff;
+        border: 1px solid #E5E1D8;
+        border-radius: 20px;
+        box-shadow: 0 10px 28px rgba(24, 23, 21, 0.05);
+        overflow: hidden;
+    }
+    .vietqr-qr-stage {
+        width: 100%;
+        background: #ffffff;
+        padding: 14px 16px 6px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }
+    .vietqr-qr-stage img#vietQrImage {
+        width: 100%;
+        max-width: 276px;
+        height: auto;
+        display: block;
+        margin: 0 auto;
+        padding: 6px;
+        background: #ffffff;
+        border: none !important;
+        border-radius: 0;
+        transform: none !important;
+        object-fit: contain;
+    }
+    .vietqr-info-table {
+        margin: 8px 16px 14px;
+        background: #FAF9F6;
+        border: 1px solid #E5E1D8;
+        border-radius: 16px;
+        overflow: hidden;
+    }
+    .vietqr-info-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 14px;
+        border-bottom: 1px solid #ECE8E0;
+        text-align: left;
+    }
+    .vietqr-info-row:last-child {
+        border-bottom: none;
+        background: #F3EFE9;
+    }
+    .vietqr-info-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: #5C5852;
+        line-height: 1.3;
+    }
+    .vietqr-info-value {
+        font-size: 15.5px;
+        font-weight: 700;
+        color: #181715;
+        line-height: 1.35;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+        word-break: break-word;
+    }
+    .vietqr-copy-btn {
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 6px 13px;
+        min-height: 36px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+        border: 1px solid #D6D1C7;
+        background: #ffffff;
+        color: #181715;
+        transition: all 0.18s ease;
+    }
+    .vietqr-copy-btn:hover {
+        border-color: #181715;
+        background: #181715;
+        color: #ffffff;
+    }
+    .vietqr-copy-btn--primary {
+        background: #181715;
+        border-color: #181715;
+        color: #ffffff;
+    }
+    .vietqr-copy-btn--primary:hover {
+        background: #2c2825;
+    }
+    @media (max-width: 900px) {
+        .vietqr-grid {
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+    }
+    @media (max-width: 575.98px) {
+        .vietqr-page-shell {
+            padding-top: 82px;
+            padding-bottom: 28px;
+        }
+        .vietqr-container {
+            padding: 0 12px;
+        }
+        .vietqr-qr-stage {
+            padding: 10px 12px 2px;
+        }
+        .vietqr-qr-stage img#vietQrImage {
+            max-width: 238px;
+            padding: 4px;
+        }
+        .vietqr-info-table {
+            margin: 6px 12px 12px;
+        }
+        .vietqr-info-row {
+            padding: 10px 12px;
+        }
+        .vietqr-info-value {
+            font-size: 15px;
+        }
+    }
+</style>
+
+<div class="aeth-canvas vietqr-page-shell">
+    <div class="vietqr-container">
 
         {{-- Top Header --}}
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <div>
-                <a href="{{ route('payment.form', $booking->id) }}" class="text-decoration-none text-slate-500 mb-2 d-inline-flex align-items-center gap-1.5" style="font-size: 13px; font-weight: 600;">
+                <a href="{{ route('payment.form', $booking->id) }}" class="text-decoration-none d-inline-flex align-items-center gap-1 mb-1" style="font-size: 13px; font-weight: 600; color: #5C5852;">
                     <i class="bi bi-arrow-left"></i> Quay lại chọn phương thức
                 </a>
-                <h1 style="font-size: 26px; font-weight: 800; color: #0f172a; letter-spacing: -0.025em; margin: 0;">
-                    Quét mã QR để thanh toán
+                <h1 style="font-size: clamp(21px, 2.6vw, 25px); font-weight: 700; color: #181715; letter-spacing: -0.02em; margin: 0;">
+                    Quét mã VietQR để thanh toán đặt cọc
                 </h1>
-                <p class="text-slate-500 m-0 mt-1" style="font-size: 13.5px;">
-                    Đặt phòng #{{ $booking->id }} · Sử dụng app ngân hàng hoặc ví điện tử bất kỳ để quét mã
+                <p class="m-0 mt-1" style="font-size: 13.5px; color: #5C5852;">
+                    Đơn đặt phòng <strong>#{{ $booking->id }}</strong> · Mở ứng dụng ngân hàng bất kỳ để quét mã hoặc sao chép thông tin bên dưới
                 </p>
             </div>
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge rounded-pill bg-emerald-50 text-emerald-700 px-3 py-1.5 border border-emerald-200" style="font-size: 12px; font-weight: 600;">
-                    <i class="bi bi-shield-check me-1" aria-hidden="true"></i> Chuyển khoản Napas 247
-                </span>
-            </div>
+            <span class="badge rounded-pill bg-emerald-50 text-emerald-700 px-3 py-1.5 border border-emerald-200" style="font-size: 12px; font-weight: 600;">
+                <i class="bi bi-shield-check me-1" aria-hidden="true"></i> Napas 247 tự động
+            </span>
         </div>
 
         {{-- Main 2-Column Grid --}}
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; align-items: start;">
+        <div class="vietqr-grid">
 
-            {{-- ══ CỘT TRÁI: QR CODE CARD (CĂN GIỮA HOÀN TOÀN) ══ --}}
-            <div style="background: #ffffff; border: 1px solid #E5E1D8; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(24, 23, 21, 0.05); text-align: center;">
-                {{-- Header --}}
-                <div style="background: linear-gradient(135deg, #181715 0%, #292524 100%); border-bottom: 2px solid #B89C72; padding: 18px 20px; color: #ffffff;">
-                    <div style="font-size: 18px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                        <i class="bi bi-qr-code-scan" aria-hidden="true"></i> VietQR - Chuyển khoản tự động
+            {{-- CỘT TRÁI: MÃ VIETQR NGUYÊN BẢN KHÔNG VIỀN CẮT + THÔNG TIN TÀI KHOẢN RÕ RÀNG --}}
+            <div class="vietqr-main-card">
+                <div class="vietqr-card-header" style="background: linear-gradient(135deg, #181715 0%, #292524 100%); border-bottom: 2px solid #B89C72; padding: 14px 18px; color: #ffffff; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                    <div style="font-size: 15.5px; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+                        <i class="bi bi-qr-code-scan" aria-hidden="true"></i>
+                        <span>Mã thanh toán VietQR</span>
                     </div>
-                    <div style="font-size: 13px; opacity: 0.9; margin-top: 4px;">Hỗ trợ 40+ ngân hàng Việt Nam &amp; Napas 24/7</div>
+                    <div style="font-size: 12.5px; color: #F5F2EB; background: rgba(255, 255, 255, 0.1); padding: 4px 10px; border-radius: 999px;">
+                        Làm mới mã QR sau <strong id="countdown" style="color: #FDE68A; font-variant-numeric: tabular-nums;">10:00</strong>
+                    </div>
                 </div>
 
-                {{-- Body (Căn giữa mã QR & mở rộng vừa khít khung) --}}
-                <div style="padding: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                {{-- Khung hiển thị trọn vẹn Logo VietQR + QR + Napas/MB (Không border cắt góc, không scale âm) --}}
+                <div class="vietqr-qr-stage">
                     @if(!empty($qrData['qr_url']))
-                        <div style="width: 100%; background: #ffffff; padding: 10px 12px; border-radius: 18px; border: 2px solid #E5E1D8; box-shadow: 0 8px 24px rgba(24, 23, 21, 0.08); display: flex; align-items: center; justify-content: center; margin: 0 auto; overflow: hidden;">
-                            <img id="vietQrImage" src="{{ $qrData['qr_url'] }}"
-                                 alt="VietQR Code"
-                                 style="width: 100%; max-width: 370px; height: auto; border-radius: 12px; display: block; margin: -2.5% auto -1.5%; transform: scale(1.04); transform-origin: center center; object-fit: contain;">
-                        </div>
+                        <img id="vietQrImage"
+                             src="{{ $qrData['qr_url'] }}"
+                             alt="Mã VietQR chuyển khoản đặt phòng #{{ $booking->id }}">
                     @else
-                        <div style="width: 100%; max-width: 370px; aspect-ratio: 1 / 1; background: #FAF9F6; border-radius: 18px; border: 2px dashed #E5E1D8; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0 auto; gap: 10px;">
-                            <i class="bi bi-bank text-primary" style="font-size: 44px;" aria-hidden="true"></i>
-                            <span style="font-size: 13px; color: #64748b; font-weight: 500;">Chưa tạo được QR tự động</span>
+                        <div style="width: 100%; max-width: 240px; aspect-ratio: 1 / 1; background: #FAF9F6; border-radius: 16px; border: 1.5px dashed #D6D1C7; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; margin: 8px auto;">
+                            <i class="bi bi-bank" style="font-size: 38px; color: #5C5852;" aria-hidden="true"></i>
+                            <span style="font-size: 13px; color: #5C5852; font-weight: 500;">Vui lòng chuyển khoản theo thông tin bên dưới</span>
                         </div>
                     @endif
+                </div>
 
-                    {{-- Hộp sao chép thông tin ngân hàng & số tiền (Tối ưu chuyển khoản Mobile App) --}}
-                    <div style="width: 100%; margin-top: 16px; display: flex; flex-direction: column; gap: 10px;">
-                        {{-- 1. Số tài khoản --}}
-                        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 14px; padding: 13px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left;">
-                            <div style="min-width: 0;">
-                                <div style="font-size: 11px; font-weight: 600; color: #5C5852; text-transform: uppercase; letter-spacing: 0.03em;">Số tài khoản &amp; Người nhận</div>
-                                <div style="font-size: 18px; font-weight: 700; color: #181715; font-variant-numeric: tabular-nums; line-height: 1.3; margin-top: 2px;">{{ $qrData['account_no'] ?? '' }}</div>
-                                <div style="font-size: 13.5px; font-weight: 600; color: #181715; margin-top: 2px;">{{ $qrData['account_name'] ?? 'THINH VAN QUANG' }}</div>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-light border flex-shrink-0" onclick="copyText('{{ $qrData['account_no'] ?? '' }}', this)" style="border-radius: 999px; font-size: 12.5px; font-weight: 600; padding: 8px 16px; min-height: 40px;">
-                                <i class="bi bi-clipboard me-1" aria-hidden="true"></i> <span>Sao chép</span>
-                            </button>
-                        </div>
-
-                        {{-- 2. Số tiền chuyển khoản --}}
-                        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 14px; padding: 13px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left;">
-                            <div style="min-width: 0;">
-                                <div style="font-size: 11px; font-weight: 600; color: #5C5852; text-transform: uppercase; letter-spacing: 0.03em;">Số tiền cọc chính xác</div>
-                                <div style="font-size: 18px; font-weight: 600; color: #181715; font-variant-numeric: tabular-nums; margin-top: 2px;">{{ number_format($booking->deposit_amount, 0, ',', '.') }} đ</div>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-light border flex-shrink-0" onclick="copyText('{{ (int)$booking->deposit_amount }}', this)" style="border-radius: 999px; font-size: 12.5px; font-weight: 600; padding: 8px 16px; min-height: 40px;">
-                                <i class="bi bi-clipboard me-1" aria-hidden="true"></i> <span>Sao chép</span>
-                            </button>
-                        </div>
-
-                        {{-- 3. Nội dung chuyển khoản --}}
-                        <div style="background: #F3EFE9; border: 1px solid #E5E1D8; border-radius: 14px; padding: 13px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left;">
-                            <div style="min-width: 0;">
-                                <div style="font-size: 11px; font-weight: 600; color: #5C5852; text-transform: uppercase; letter-spacing: 0.04em;">Nội dung chuyển khoản (bắt buộc)</div>
-                                <code id="refCodeText" style="font-size: 17px; font-weight: 700; color: #181715; letter-spacing: 0.03em; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;">{{ $qrData['reference_code'] ?? 'KS'.$booking->id }}</code>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-dark flex-shrink-0" onclick="copyText('{{ $qrData['reference_code'] ?? 'KS'.$booking->id }}', this)" style="border-radius: 999px; font-size: 12.5px; font-weight: 600; padding: 8px 16px; min-height: 40px; background: #181715; border: none; color: #fff;">
-                                <i class="bi bi-clipboard me-1" aria-hidden="true"></i> <span>Sao chép</span>
-                            </button>
+                {{-- Thông tin tài khoản thanh toán rõ chữ, dễ đọc, gọn trên điện thoại --}}
+                <div class="vietqr-info-table" aria-label="Thông tin tài khoản thụ hưởng">
+                    <div class="vietqr-info-row">
+                        <div style="min-width: 0;">
+                            <div class="vietqr-info-label">Ngân hàng &amp; Chủ tài khoản</div>
+                            <div class="vietqr-info-value" style="font-size: 14.5px;">{{ $bankLabel }} · {{ $qrData['account_name'] ?? 'THINH VAN QUANG' }}</div>
                         </div>
                     </div>
 
-                    {{-- Countdown Timer: 10 phút --}}
-                    <div style="width: 100%; background: #fefce8; border: 1px solid #fef08a; padding: 11px 16px; border-radius: 12px; margin-top: 14px; font-size: 13.5px; color: #854d0e; text-align: center; font-weight: 500;">
-                        <i class="bi bi-arrow-repeat me-1.5 text-amber-600" aria-hidden="true"></i> Làm mới mã QR sau <strong id="countdown" class="font-monospace" style="font-weight: 600; font-size: 15px; color: #713f12;">10:00</strong>
+                    <div class="vietqr-info-row">
+                        <div style="min-width: 0;">
+                            <div class="vietqr-info-label">Số tài khoản nhận</div>
+                            <div class="vietqr-info-value">{{ $qrData['account_no'] ?? '' }}</div>
+                        </div>
+                        <button type="button" class="vietqr-copy-btn" onclick="copyText('{{ $qrData['account_no'] ?? '' }}', this)">
+                            <i class="bi bi-clipboard" aria-hidden="true"></i> <span>Sao chép</span>
+                        </button>
                     </div>
 
-                    {{-- Polling Status --}}
-                    <div id="pollStatus" style="margin-top: 16px; font-size: 13px; color: #64748b; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                        <span class="spinner-border spinner-border-sm text-primary" role="status"></span>
-                        <span>Đang chờ xác nhận thanh toán tự động...</span>
+                    <div class="vietqr-info-row">
+                        <div style="min-width: 0;">
+                            <div class="vietqr-info-label">Số tiền đặt cọc (50%)</div>
+                            <div class="vietqr-info-value" style="color: #0F766E;">{{ number_format($booking->deposit_amount, 0, ',', '.') }} đ</div>
+                        </div>
+                        <button type="button" class="vietqr-copy-btn" onclick="copyText('{{ (int) $booking->deposit_amount }}', this)">
+                            <i class="bi bi-clipboard" aria-hidden="true"></i> <span>Sao chép</span>
+                        </button>
                     </div>
+
+                    <div class="vietqr-info-row">
+                        <div style="min-width: 0;">
+                            <div class="vietqr-info-label">Nội dung chuyển khoản (bắt buộc)</div>
+                            <code id="refCodeText" class="vietqr-info-value d-block" style="font-family: inherit; letter-spacing: 0.03em; color: #181715;">{{ $qrData['reference_code'] ?? 'KS'.$booking->id }}</code>
+                        </div>
+                        <button type="button" class="vietqr-copy-btn vietqr-copy-btn--primary" onclick="copyText('{{ $qrData['reference_code'] ?? 'KS'.$booking->id }}', this)">
+                            <i class="bi bi-clipboard" aria-hidden="true"></i> <span>Sao chép</span>
+                        </button>
+                    </div>
+                </div>
+
+                {{-- Trạng thái chờ tự động xác nhận --}}
+                <div id="pollStatus" style="padding: 0 16px 16px; font-size: 13.5px; font-weight: 500; color: #5C5852; display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center;">
+                    <span class="spinner-border spinner-border-sm text-dark" role="status"></span>
+                    <span>Đang chờ xác nhận thanh toán tự động...</span>
                 </div>
             </div>
 
-            {{-- ══ CỘT PHẢI: CHI TIẾT SỐ TIỀN & THÔNG TIN ĐẶT PHÒNG ══ --}}
-            <div style="display: flex; flex-direction: column; gap: 18px;">
+            {{-- CỘT PHẢI: TÓM TẮT ĐƠN PHÒNG & HƯỚNG DẪN GỌN GÀNG (KHÔNG PHẢI CUỘN DÀI TRÊN MOBILE) --}}
+            <div style="display: flex; flex-direction: column; gap: 14px;">
 
-                {{-- Card Số tiền cọc --}}
-                <div style="background: #ffffff; border: 1px solid #E5E1D8; border-radius: 20px; padding: 22px; box-shadow: 0 4px 20px rgba(24, 23, 21, 0.04); text-align: center;">
-                    <div style="color: #64748b; font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;">
-                        Số tiền đặt cọc (50%)
+                <div class="vietqr-side-card" style="padding: 18px 20px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid #ECE8E0;">
+                        <span style="font-size: 13px; font-weight: 700; color: #5C5852; text-transform: uppercase; letter-spacing: 0.05em;">
+                            <i class="bi bi-receipt me-1" aria-hidden="true"></i> Tóm tắt đặt phòng #{{ $booking->id }}
+                        </span>
+                        <span style="font-size: 12.5px; font-weight: 600; color: #181715; background: #F3EFE9; padding: 4px 10px; border-radius: 999px;">
+                            {{ $nights }} đêm · {{ $booking->adult_count }} khách
+                        </span>
                     </div>
-                    <div style="font-size: 32px; font-weight: 500; font-variant-numeric: tabular-nums; color: #181715; margin: 8px 0; letter-spacing: -0.03em;">
-                        {{ number_format($booking->deposit_amount, 0, ',', '.') }} đ
-                    </div>
-                    <div style="font-size: 12.5px; color: #64748b; margin-bottom: 8px; font-variant-numeric: tabular-nums;">
-                        Tổng giá trị: {{ number_format($booking->total_price, 0, ',', '.') }} đ. Phần còn lại thanh toán khi nhận phòng
-                    </div>
-                    <span class="badge bg-stone-100 text-stone-800 border border-stone-200 rounded-pill px-3 py-1.5" style="font-size: 12px; font-weight: 600;">
-                        {{ $nights }} đêm lưu trú · {{ $booking->adult_count }} khách
-                    </span>
-                </div>
 
-                {{-- Card Thông tin đặt phòng --}}
-                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 22px; box-shadow: 0 4px 20px rgba(0,0,0,0.03);">
-                    <div style="font-size: 13px; font-weight: 600; color: #475569; margin-bottom: 14px; text-transform: uppercase; letter-spacing: 0.05em;">
-                        <i class="bi bi-info-circle text-primary me-1" aria-hidden="true"></i> Thông tin đặt phòng
-                    </div>
-                    @foreach([
-                        'Khách hàng' => $booking->customer_name,
-                        'Phòng lưu trú' => $rooms->map(fn($r) => 'P.'.$r->room_number)->join(', '),
-                        'Nhận phòng' => \Carbon\Carbon::parse($booking->check_in)->format('d/m/Y') . ' (14:00 - trước 18:00)',
-                        'Trả phòng'  => \Carbon\Carbon::parse($booking->check_out)->format('d/m/Y') . ' (trước 12:00)',
-                    ] as $label => $val)
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size: 13.5px;">
-                            <span style="color: #64748b; flex-shrink: 0;">{{ $label }}</span>
-                            <span style="font-weight: 600; color: #0f172a; text-align: right;">{{ $val }}</span>
-                        </div>
-                    @endforeach
-                </div>
-
-                {{-- Card Hướng dẫn 4 bước --}}
-                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 22px; box-shadow: 0 4px 20px rgba(0,0,0,0.03);">
-                    <div style="font-size: 13px; font-weight: 600; color: #475569; margin-bottom: 14px; text-transform: uppercase; letter-spacing: 0.05em;">
-                        <i class="bi bi-lightning-charge text-amber-500 me-1" aria-hidden="true"></i> Hướng dẫn thanh toán nhanh
-                    </div>
-                    @foreach([
-                        ['bi-bank', 'Mở ứng dụng ngân hàng', 'Chọn Quét mã QR hoặc Chuyển khoản nhanh Napas 247'],
-                        ['bi-qr-code-scan', 'Quét mã QR', 'Hướng camera điện thoại vào mã QR ở khung bên trái'],
-                        ['bi-check2-circle', 'Kiểm tra & Xác nhận', 'Số tiền và nội dung chuyển khoản được tự động điền sẵn'],
-                        ['bi-shield-check', 'Xác nhận giao dịch', 'Hệ thống kiểm tra giao dịch và cập nhật trạng thái đặt phòng'],
-                    ] as [$icon, $title, $desc])
-                        <div style="display: flex; gap: 12px; margin-bottom: 12px; align-items: flex-start;">
-                            <div style="width: 36px; height: 36px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 16px; color: #0f172a; flex-shrink: 0;">
-                                <i class="bi {{ $icon }}" aria-hidden="true"></i>
-                            </div>
-                            <div>
-                                <div style="font-weight: 600; font-size: 13.5px; color: #0f172a;">{{ $title }}</div>
-                                <div style="color: #64748b; font-size: 12px; margin-top: 1px;">{{ $desc }}</div>
+                    <div style="padding: 14px 0; border-bottom: 1px solid #ECE8E0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;">
+                        <div>
+                            <div style="font-size: 13px; font-weight: 600; color: #5C5852;">Cọc thanh toán ngay (50%)</div>
+                            <div style="font-size: 12.5px; color: #66615A; margin-top: 2px;">
+                                Tổng đơn: {{ number_format($booking->total_price, 0, ',', '.') }} đ · Còn lại tại quầy: {{ number_format($remainingAmount, 0, ',', '.') }} đ
                             </div>
                         </div>
-                    @endforeach
+                        <div style="font-size: 22px; font-weight: 700; color: #181715; font-variant-numeric: tabular-nums; white-space: nowrap;">
+                            {{ number_format($booking->deposit_amount, 0, ',', '.') }} đ
+                        </div>
+                    </div>
+
+                    <div style="padding-top: 6px;">
+                        @foreach([
+                            'Khách đại diện' => $booking->customer_name,
+                            'Phòng lưu trú'  => $rooms->map(fn($r) => 'P.'.$r->room_number)->join(', '),
+                            'Nhận phòng'     => \Carbon\Carbon::parse($booking->check_in)->format('d/m/Y') . ' (14:00 - trước 18:00)',
+                            'Trả phòng'      => \Carbon\Carbon::parse($booking->check_out)->format('d/m/Y') . ' (trước 12:00)',
+                        ] as $label => $val)
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 0; {{ !$loop->last ? 'border-bottom: 1px dashed #ECE8E0;' : '' }} font-size: 14px;">
+                                <span style="color: #5C5852; flex-shrink: 0;">{{ $label }}</span>
+                                <span style="font-weight: 600; color: #181715; text-align: right;">{{ $val }}</span>
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
 
-                {{-- Nút Đổi phương thức --}}
-                <div style="display: flex; justify-content: center;">
-                    <a href="{{ route('payment.form', $booking->id) }}" class="btn btn-outline-secondary px-4 py-2.5" style="border-radius: 12px; font-size: 13.5px; font-weight: 600; width: 100%; text-align: center;">
-                        ← Đổi phương thức thanh toán khác
-                    </a>
+                <div class="vietqr-side-card" style="padding: 16px 20px;">
+                    <div style="font-size: 13px; font-weight: 700; color: #5C5852; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.05em;">
+                        <i class="bi bi-lightning-charge-fill me-1" style="color: #B89C72;" aria-hidden="true"></i> Lưu ý thanh toán nhanh
+                    </div>
+                    <ul style="margin: 0; padding-left: 18px; font-size: 13.5px; color: #3F3C38; line-height: 1.65;">
+                        <li>Quét mã VietQR bằng mọi ứng dụng Ngân hàng để tự động điền đúng <strong>số tiền</strong> và <strong>nội dung chuyển khoản</strong>.</li>
+                        <li>Nếu nhập tay, vui lòng bấm <strong>Sao chép</strong> đúng mã nội dung <strong>{{ $qrData['reference_code'] ?? 'KS'.$booking->id }}</strong> để hệ thống tự động kích hoạt phòng sau vài giây.</li>
+                        <li>Giữ màn hình này mở cho đến khi hoàn tất. Nếu rời trang khi chưa chuyển khoản, giữ phòng tạm thời sẽ được giải phóng.</li>
+                    </ul>
                 </div>
+
+                <a href="{{ route('payment.form', $booking->id) }}" class="btn btn-outline-secondary py-2.5 px-4" style="border-radius: 999px; font-size: 14px; font-weight: 600; width: 100%; text-align: center; border-color: #D6D1C7; color: #181715; background: #ffffff;">
+                    ← Đổi phương thức thanh toán khác
+                </a>
 
             </div>
 
-        </div>
-
-        {{-- Footer Note --}}
-        <div class="alert alert-light border mt-4 text-center rounded-4 shadow-xs" style="font-size: 12.5px; color: #64748b;">
-            <i class="bi bi-shield-lock-fill text-primary me-1"></i>
-            Mã QR được làm mới tự động khi quý khách vẫn ở màn hình này. Nếu rời trang, booking chưa thanh toán sẽ bị hủy.
         </div>
 
     </div>

@@ -52,22 +52,40 @@ class MoMoService
 
         $signature = hash_hmac('sha256', $rawHash, $this->secretKey);
 
-        $response = Http::timeout(10)->retry(2, 250)->post($this->endpoint, [
-            'partnerCode' => $this->partnerCode,
-            'partnerName' => 'Hotel',
-            'storeId'     => 'HotelMain',
-            'requestId'   => $requestId,
-            'amount'      => $amount,
-            'orderId'     => $orderId,
-            'orderInfo'   => $orderInfo,
-            'redirectUrl' => $this->returnUrl,
-            'ipnUrl'      => $this->notifyUrl,
-            'lang'        => 'vi',
-            'extraData'   => $extraData,
-            'requestType' => $requestType,
-            'signature'   => $signature,
-        ]);
-        return $response->json('payUrl') ?? route('payment.error', $booking->id);
+        try {
+            $response = Http::timeout(10)->retry(2, 250, null, false)->post($this->endpoint, [
+                'partnerCode' => $this->partnerCode,
+                'partnerName' => 'Rosaliza Hotel',
+                'storeId'     => 'RosalizaMain',
+                'requestId'   => $requestId,
+                'amount'      => $amount,
+                'orderId'     => $orderId,
+                'orderInfo'   => $orderInfo,
+                'redirectUrl' => $this->returnUrl,
+                'ipnUrl'      => $this->notifyUrl,
+                'lang'        => 'vi',
+                'extraData'   => $extraData,
+                'requestType' => $requestType,
+                'signature'   => $signature,
+            ]);
+
+            if ($response->successful()) {
+                return (string) ($response->json('payUrl') ?: route('payment.error', $booking->id));
+            }
+
+            \Illuminate\Support\Facades\Log::warning('MoMo createPaymentUrl rejected', [
+                'booking_id' => $booking->id,
+                'status' => $response->status(),
+                'result_code' => $response->json('resultCode'),
+            ]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('MoMo createPaymentUrl failed', [
+                'booking_id' => $booking->id,
+                'message' => $e->getMessage(),
+            ]);
+        }
+
+        return route('payment.error', $booking->id);
     }
 
     public function verifySignature(array $data): bool

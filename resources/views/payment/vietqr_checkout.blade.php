@@ -31,15 +31,25 @@
                 @if(!empty($qrData['qr_url']))
                     <img src="{{ $qrData['qr_url'] }}"
                          alt="Mã VietQR thanh toán trả phòng"
-                         style="width:100%;max-width:260px;border-radius:12px;border:2px solid #cbd5e1">
+                         style="width:100%;max-width:268px;display:block;margin:0 auto;padding:6px;background:#ffffff;border:none;border-radius:0;object-fit:contain">
                 @else
                     <div style="width:260px;height:260px;background:#f1f5f9;border-radius:12px;display:flex;align-items:center;justify-content:center;margin:0 auto;font-size:48px;color:#475569"><i class="bi bi-bank" aria-hidden="true"></i></div>
                     <p style="color:#475569;margin-top:12px;font-size:13px">Không tạo được mã QR. Vui lòng dùng thông tin chuyển khoản bên dưới.</p>
                 @endif
 
-                <div style="margin-top:16px;background:#eff6ff;border-radius:8px;padding:12px;text-align:left">
-                    <div style="font-size:13px;font-weight:700;color:#1e40af;margin-bottom:6px"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>Nội dung chuyển khoản:</div>
-                    <code style="font-size:15px;font-weight:700;color:#0f172a;word-break:break-word">{{ $qrData['reference_code'] ?? 'CO'.$booking->id }}</code>
+                <div style="margin-top:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;text-align:left;display:flex;flex-direction:column;gap:8px">
+                    <div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px">
+                        <span style="color:#64748b;font-weight:600">Chủ tài khoản</span>
+                        <span style="color:#0f172a;font-weight:700">{{ $qrData['account_name'] ?? 'THINH VAN QUANG' }}</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px">
+                        <span style="color:#64748b;font-weight:600">Số tài khoản</span>
+                        <span style="color:#0f172a;font-weight:700;font-variant-numeric:tabular-nums">{{ $qrData['account_no'] ?? '' }}</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px;padding-top:6px;border-top:1px dashed #cbd5e1">
+                        <span style="color:#1e40af;font-weight:700"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>Nội dung CK</span>
+                        <code style="font-size:15px;font-weight:700;color:#0f172a;font-family:inherit">{{ $qrData['reference_code'] ?? 'CO'.$booking->id }}</code>
+                    </div>
                 </div>
 
                 <div style="background:#fefce8;border:1px solid #fde047;padding:10px;border-radius:8px;margin-top:10px;font-size:14px;text-align:center;color:#713f12;">

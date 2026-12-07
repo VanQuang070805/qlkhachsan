@@ -523,7 +523,7 @@
 #qrModal *,
 #refundModal,
 #refundModal * {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 .my-bookings-page .bi,
 #bookingDetailModal .bi,
@@ -592,7 +592,7 @@ input.my-bookings-search-input {
     border: 1px solid #dce3ea;
     background: #ffffff;
     color: #0f172a;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     font-size: 13.5px !important;
     font-weight: 500 !important;
     line-height: 1.3 !important;
@@ -655,7 +655,7 @@ select.my-bookings-type-select {
     border: 1px solid #dce3ea;
     background-color: #ffffff;
     color: #0f172a;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     font-size: 13.5px !important;
     font-weight: 500 !important;
     line-height: 1.3 !important;
@@ -678,7 +678,7 @@ a.my-bookings-reset-link {
     border: 1px solid #e2e8f0;
     background: #f8fafc;
     color: #334155 !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     font-size: 13px !important;
     font-weight: 500 !important;
     line-height: 1.3 !important;
@@ -712,7 +712,7 @@ a.my-bookings-reset-link {
 button.filter-tab {
     min-height: 40px;
     white-space: nowrap;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     font-size: 13px !important;
     font-weight: 500 !important;
     line-height: 1.25 !important;
@@ -789,7 +789,7 @@ button.booking-code-pill {
     border: 1px solid #cbd5e1 !important;
     background: #f8fafc !important;
     color: #0f172a !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     font-size: 12px !important;
     font-weight: 600 !important;
     line-height: 1.2 !important;
@@ -810,7 +810,7 @@ button.booking-code-pill:hover {
     min-height: 28px !important;
     padding: 4px 12px !important;
     border-radius: 999px !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     font-size: 12px !important;
     font-weight: 600 !important;
     line-height: 1.2 !important;
@@ -892,7 +892,7 @@ a.booking-action-btn,
     min-height: 40px !important;
     padding: 7px 14px !important;
     border-radius: 999px !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     font-size: 12.5px !important;
     font-weight: 600 !important;
     line-height: 1.2 !important;
