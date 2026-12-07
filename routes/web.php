@@ -24,6 +24,7 @@ Route::get('/',           [HomeController::class, 'index'])->name('home');
 Route::get('/contact',    [HomeController::class, 'contact'])->name('contact');
 Route::redirect('/about', '/contact', 301)->name('about');
 Route::get('/payment/momo/return', [PaymentController::class, 'momoReturn'])->name('payment.momo.return');
+Route::get('/payment/zalopay/return', [PaymentController::class, 'zalopayReturn'])->name('payment.zalopay.return');
 Route::post('/chatbot/api', [ChatbotController::class, 'api'])->middleware('throttle:chatbot')->name('chatbot.api');
 Route::post('/chatbot/stream', [ChatbotController::class, 'stream'])->middleware('throttle:chatbot')->name('chatbot.stream');
 Route::post('/chatbot/reset', [ChatbotController::class, 'reset'])->middleware('throttle:30,1')->name('chatbot.reset');

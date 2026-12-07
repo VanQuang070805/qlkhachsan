@@ -13,32 +13,38 @@ class VNPayService
 
     public function __construct()
     {
-        $this->tmnCode    = (string) config('payment.vnpay.tmn_code', '');
-        $this->hashSecret = (string) config('payment.vnpay.hash_secret', '');
-        $this->url        = (string) config('payment.vnpay.url', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
+        $this->tmnCode    = trim((string) config('payment.vnpay.tmn_code', ''));
+        $this->hashSecret = trim((string) config('payment.vnpay.hash_secret', ''));
+        $this->url        = trim((string) config('payment.vnpay.url', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'));
         $this->returnUrl  = route('webhook.vnpay.return');
     }
 
     public function createPaymentUrl(Booking $booking, ?int $amount = null, string $purpose = 'deposit'): string
     {
+        if ($this->tmnCode === '' || $this->hashSecret === '') {
+            return route('payment.error', $booking->id);
+        }
+
         $amount = $amount ?? (int) $booking->deposit_amount;
+        $now = now('Asia/Ho_Chi_Minh');
         $params = [
             'vnp_Version'    => '2.1.0',
             'vnp_Command'    => 'pay',
             'vnp_TmnCode'    => $this->tmnCode,
-            'vnp_Amount' => $amount * 100,
-            'vnp_CreateDate' => now()->format('YmdHis'),
+            'vnp_Amount'     => (int) round($amount * 100),
+            'vnp_CreateDate' => $now->format('YmdHis'),
+            'vnp_ExpireDate' => $now->copy()->addMinutes(15)->format('YmdHis'),
             'vnp_CurrCode'   => 'VND',
-            'vnp_IpAddr'     => request()->ip(),
+            'vnp_IpAddr'     => request()->ip() ?: '127.0.0.1',
             'vnp_Locale'     => 'vn',
             'vnp_OrderInfo'  => "Thanh toan dat phong {$booking->id}",
             'vnp_OrderType'  => 'other',
             'vnp_ReturnUrl'  => $this->returnUrl,
-            'vnp_TxnRef' => $booking->id . '_' . $purpose . '_' . time(),
+            'vnp_TxnRef'     => $booking->id . '_' . $purpose . '_' . time(),
         ];
 
         ksort($params);
-        $query     = http_build_query($params);
+        $query     = http_build_query($params, '', '&', PHP_QUERY_RFC1738);
         $signature = hash_hmac('sha512', $query, $this->hashSecret);
 
         return $this->url . '?' . $query . '&vnp_SecureHash=' . $signature;
@@ -50,10 +56,21 @@ class VNPayService
             return false;
         }
 
-        $received = $data['vnp_SecureHash'] ?? '';
-        unset($data['vnp_SecureHash'], $data['vnp_SecureHashType']);
-        ksort($data);
-        $query = http_build_query($data);
-        return hash_equals(hash_hmac('sha512', $query, $this->hashSecret), (string) $received);
+        $received = (string) ($data['vnp_SecureHash'] ?? '');
+        if ($received === '') {
+            return false;
+        }
+
+        $filtered = [];
+        foreach ($data as $key => $value) {
+            if (is_string($key) && str_starts_with($key, 'vnp_') && ! in_array($key, ['vnp_SecureHash', 'vnp_SecureHashType'], true)) {
+                $filtered[$key] = $value;
+            }
+        }
+
+        ksort($filtered);
+        $query = http_build_query($filtered, '', '&', PHP_QUERY_RFC1738);
+
+        return hash_equals(hash_hmac('sha512', $query, $this->hashSecret), $received);
     }
 }

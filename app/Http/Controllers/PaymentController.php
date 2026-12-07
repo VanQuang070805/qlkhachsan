@@ -411,7 +411,9 @@ class PaymentController extends Controller
     public function vnpayReturn(Request $request)
     {
         $data = $request->all();
-        $bookingId = (int) explode('_', (string) ($data['vnp_TxnRef'] ?? '0'))[0];
+        $txnParts = explode('_', (string) ($data['vnp_TxnRef'] ?? '0'));
+        $bookingId = (int) ($txnParts[0] ?? 0);
+        $purpose = ($txnParts[1] ?? 'deposit') === 'checkout' ? 'checkout' : 'deposit';
 
         if (!$this->vnpay->verifySecureHash($data)) {
             if ($bookingId <= 0) {
@@ -425,7 +427,28 @@ class PaymentController extends Controller
             return redirect()->route('home')->with('error', 'Không xác định được mã đặt phòng từ cổng thanh toán.');
         }
 
-        if (($data['vnp_ResponseCode'] ?? '') === '00') {
+        if (($data['vnp_ResponseCode'] ?? '') === '00' && ($data['vnp_TransactionStatus'] ?? '00') === '00') {
+            $booking = Booking::find($bookingId);
+            $amount = isset($data['vnp_Amount']) ? ((float) $data['vnp_Amount'] / 100) : null;
+            $transNo = trim((string) ($data['vnp_TransactionNo'] ?? $data['vnp_TxnRef'] ?? ''));
+
+            if ($booking && $transNo !== '' && $amount !== null) {
+                if ($purpose === 'checkout') {
+                    if ($booking->status !== 'completed' && $this->amountMatches($this->checkoutAmount($booking), $amount)) {
+                        $this->confirmCheckoutPayment($booking, 'vnpay', $transNo, (float) $amount, $data);
+                    }
+                    $booking->refresh();
+
+                    return $booking->status === 'completed'
+                        ? redirect()->route('staff.bookings.checkout-success', $bookingId)
+                        : redirect()->route('staff.bookings');
+                }
+
+                if (! $booking->isPaid() && $this->amountMatches((float) $booking->deposit_amount, $amount)) {
+                    $this->confirmPayment($booking, 'vnpay', $transNo, $data);
+                }
+            }
+
             return redirect()->route('payment.success', $bookingId);
         }
 
@@ -920,19 +943,72 @@ class PaymentController extends Controller
         return view('payment.checkout_success', compact('booking'));
     }
     public function momoReturn(Request $request)
-{
-    $parts = explode('_', (string) $request->input('orderId', '0'));
-    $bookingId = (int) ($parts[0] ?? 0);
-    $purpose = ($parts[1] ?? 'deposit') === 'checkout' ? 'checkout' : 'deposit';
-    $booking = Booking::findOrFail($bookingId);
-    if ($purpose === 'checkout') {
-        return $booking->status === 'completed'
-            ? redirect()->route('staff.bookings.checkout-success', $bookingId)
-            : redirect()->route('staff.bookings');
+    {
+        $data = $request->all();
+        $parts = explode('_', (string) $request->input('orderId', '0'));
+        $bookingId = (int) ($parts[0] ?? 0);
+        $purpose = ($parts[1] ?? 'deposit') === 'checkout' ? 'checkout' : 'deposit';
+        $booking = Booking::findOrFail($bookingId);
+
+        if ((string) $request->input('resultCode', '') === '0' && $this->momo->verifySignature($data)) {
+            $transId = trim((string) ($data['transId'] ?? ''));
+            $amount = isset($data['amount']) ? (float) $data['amount'] : null;
+            if ($transId !== '' && $amount !== null) {
+                if ($purpose === 'checkout' && $booking->status !== 'completed' && $this->amountMatches($this->checkoutAmount($booking), $amount)) {
+                    $this->confirmCheckoutPayment($booking, 'momo', $transId, $amount, $data);
+                } elseif ($purpose !== 'checkout' && ! $booking->isPaid() && $this->amountMatches((float) $booking->deposit_amount, $amount)) {
+                    $this->confirmPayment($booking, 'momo', $transId, $data);
+                }
+                $booking->refresh();
+            }
+        }
+
+        if ($purpose === 'checkout') {
+            return $booking->status === 'completed'
+                ? redirect()->route('staff.bookings.checkout-success', $bookingId)
+                : redirect()->route('staff.bookings');
+        }
+        if ($booking->isPaid()) {
+            return redirect()->route('payment.success', $bookingId);
+        }
+
+        return redirect()->route('payment.error', $bookingId);
     }
-    if ($booking->isPaid()) {
-        return redirect()->route('payment.success', $bookingId);
+
+    public function zalopayReturn(Request $request)
+    {
+        $query = $request->query();
+        $appTransParts = explode('_', (string) ($query['apptransid'] ?? ''));
+        $bookingId = (int) ($request->input('booking_id') ?: ($appTransParts[1] ?? 0));
+        $purpose = ((string) $request->input('purpose', 'deposit')) === 'checkout' ? 'checkout' : 'deposit';
+
+        if ($bookingId <= 0) {
+            return redirect()->route('home');
+        }
+
+        $booking = Booking::findOrFail($bookingId);
+        if ((string) ($query['status'] ?? '') === '1' && $this->zalopay->verifyRedirectChecksum($query)) {
+            $transId = trim((string) ($query['apptransid'] ?? ''));
+            $amount = isset($query['amount']) ? (float) $query['amount'] : null;
+            if ($transId !== '' && $amount !== null) {
+                if ($purpose === 'checkout' && $booking->status !== 'completed' && $this->amountMatches($this->checkoutAmount($booking), $amount)) {
+                    $this->confirmCheckoutPayment($booking, 'zalopay', $transId, $amount, $query);
+                } elseif ($purpose !== 'checkout' && ! $booking->isPaid() && $this->amountMatches((float) $booking->deposit_amount, $amount)) {
+                    $this->confirmPayment($booking, 'zalopay', $transId, $query);
+                }
+                $booking->refresh();
+            }
+        }
+
+        if ($purpose === 'checkout') {
+            return $booking->status === 'completed'
+                ? redirect()->route('staff.bookings.checkout-success', $bookingId)
+                : redirect()->route('staff.bookings');
+        }
+        if ($booking->isPaid()) {
+            return redirect()->route('payment.success', $bookingId);
+        }
+
+        return redirect()->route('payment.error', $bookingId);
     }
-    return redirect()->route('payment.error', $bookingId);
-}
 }
