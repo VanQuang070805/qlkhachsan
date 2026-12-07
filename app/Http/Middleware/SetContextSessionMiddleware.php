@@ -146,6 +146,10 @@ class SetContextSessionMiddleware
                 || $request->is('internalauth*');
 
             if (! $allowed) {
+                if ($redirect = $this->redirectCustomerWebRoute($request)) {
+                    return $redirect;
+                }
+
                 return $this->denyPortalMismatch($request, 'Route không thuộc cổng Nhân viên (staff portal).');
             }
         } elseif ($portalContext === 'admin') {
@@ -170,6 +174,10 @@ class SetContextSessionMiddleware
                 || $request->is('api/v1/staff*');
 
             if (! $allowed) {
+                if ($redirect = $this->redirectCustomerWebRoute($request)) {
+                    return $redirect;
+                }
+
                 return $this->denyPortalMismatch($request, 'Route không thuộc cổng Quản trị (admin portal).');
             }
         } elseif ($portalContext === 'customer') {
@@ -195,6 +203,30 @@ class SetContextSessionMiddleware
         }
 
         return null;
+    }
+
+    private function redirectCustomerWebRoute(Request $request)
+    {
+        if (! $request->isMethod('GET') || $request->expectsJson() || $request->is('api/*') || $request->is('internal/*')) {
+            return null;
+        }
+
+        $isCustomerPage = $request->is('reviews*')
+            || $request->is('my-bookings*')
+            || $request->is('booking*')
+            || $request->is('payment*')
+            || $request->is('rooms*');
+
+        if (! $isCustomerPage) {
+            return null;
+        }
+
+        $customerBase = rtrim(trim((string) config('services.portal.customer_url', '')), '/');
+        if ($customerBase === '' || rtrim($request->getSchemeAndHttpHost(), '/') === $customerBase) {
+            return null;
+        }
+
+        return redirect()->away($customerBase . $request->getRequestUri());
     }
 
     private function denyPortalMismatch(Request $request, string $message)

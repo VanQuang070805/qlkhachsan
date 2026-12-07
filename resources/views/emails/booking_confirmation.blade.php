@@ -4,8 +4,13 @@
 @section('subtitle', 'Xác Nhận Đặt Cọc & Mã Nhận Phòng QR')
 
 @section('header_logo')
+    @php
+        $resolvedLogoSrc = (!empty($logoBytes) && isset($message) && is_object($message) && method_exists($message, 'embedData'))
+            ? $message->embedData($logoBytes, 'Royal_Hotel_Logo.png', 'image/png')
+            : ($logoCid ?? 'cid:royal-hotel-logo');
+    @endphp
     @if ($hasLogo)
-        <img src="cid:royal-hotel-logo" alt="Rosaliza Hotel Logo" width="96" style="display:block; margin:0 auto 12px auto; max-width:96px; height:auto;">
+        <img src="{{ $resolvedLogoSrc }}" alt="Rosaliza Hotel Logo" width="96" style="display:block; margin:0 auto 12px auto; max-width:96px; height:auto;">
     @endif
 @endsection
 
@@ -24,9 +29,14 @@
         <h2 style="margin:10px 0 6px 0; font-family:'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:18px; font-weight:600; color:#141413;">
             Mã QR Nhận Phòng Tại Lễ Tân
         </h2>
+        @php
+            $resolvedQrSrc = (!empty($qrBytes) && isset($message) && is_object($message) && method_exists($message, 'embedData'))
+                ? $message->embedData($qrBytes, 'CheckIn_QR.png', 'image/png')
+                : ($qrCid ?? 'cid:checkin-qr');
+        @endphp
         @if ($hasQr)
             <div style="margin:14px 0 10px 0;">
-                <img src="cid:checkin-qr" width="210" height="210" alt="Mã QR nhận phòng đơn #{{ $booking->id }}" style="display:inline-block; border-radius:12px; border:1px solid #D6D3CD; padding:10px; background-color:#FFFFFF;">
+                <img src="{{ $resolvedQrSrc }}" width="210" height="210" alt="Mã QR nhận phòng đơn #{{ $booking->id }}" style="display:inline-block; border-radius:12px; border:1px solid #D6D3CD; padding:10px; background-color:#FFFFFF;">
             </div>
         @endif
         <p style="margin:8px 0 0 0; font-size:13px; color:#57534E; line-height:1.55;">

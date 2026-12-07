@@ -443,19 +443,12 @@ class PaymentController extends Controller
             ? app(\App\Services\CheckInTokenService::class)->qrPayload($booking)
             : null;
         $qr_base64 = '';
-        if ($checkin_token && class_exists('Endroid\QrCode\QrCode')) {
+        if ($checkin_token) {
             try {
-                $qr = QrCode::create($checkin_token)
-                    ->setEncoding(new Encoding('UTF-8'))
-                    ->setErrorCorrectionLevel(new ErrorCorrectionLevelHigh())
-                    ->setSize(300)
-                    ->setMargin(10)
-                    ->setForegroundColor(new Color(0, 0, 0))
-                    ->setBackgroundColor(new Color(255, 255, 255));
-
-                $writer = new PngWriter();
-                $result = $writer->write($qr);
-                $qr_base64 = base64_encode($result->getString());
+                $pngBytes = \App\Support\PurePhpQrPng::generate($checkin_token, 300, 10);
+                if ($pngBytes !== '') {
+                    $qr_base64 = base64_encode($pngBytes);
+                }
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning("Không thể sinh mã QR base64 cho booking #{$bookingId}: " . $e->getMessage());
             }
@@ -555,9 +548,14 @@ class PaymentController extends Controller
 
             if ($confirmed) {
                 try {
-                    $this->sendPaymentConfirmationEmail($booking, $gateway, $transactionId);
+                    $freshBooking = Booking::with(['rooms.roomType', 'user'])->find($booking->id) ?? $booking;
+                    $this->sendPaymentConfirmationEmail($freshBooking, $gateway, $transactionId);
                 } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::warning('Payment receipt delivery failed', ['booking_id' => $booking->id, 'exception' => get_class($e)]);
+                    \Illuminate\Support\Facades\Log::warning('Payment receipt delivery failed', [
+                        'booking_id' => $booking->id,
+                        'exception' => get_class($e),
+                        'message' => $e->getMessage(),
+                    ]);
                 }
             }
 
@@ -688,106 +686,52 @@ class PaymentController extends Controller
     private function sendPaymentConfirmationEmail(Booking $booking, string $method, string $transId): void
     {
         try {
-            $to      = $booking->customer_email;
-            $name    = $booking->customer_name;
+            $booking->loadMissing(['rooms.roomType', 'user']);
+            $to = trim((string) ($booking->customer_email ?: $booking->user?->email ?: ''));
+            if ($to === '') {
+                return;
+            }
+
+            $name    = trim((string) ($booking->customer_name ?: $booking->user?->fullname ?: 'Quý khách'));
             $hotel   = config('app.name', 'Rosaliza Hotel');
             $subject = "Xác nhận đặt phòng & Mã nhận phòng QR - #{$booking->id} | {$hotel}";
+            $rooms   = $booking->rooms;
 
-            $booking->loadMissing('rooms.roomType');
-            $rooms = $booking->rooms;
-
-            $qrBytes = $this->generateQrCodeBytes($booking);
+            $qrBytes   = $this->generateQrCodeBytes($booking);
             $logoBytes = '';
-            $body = $this->buildPaymentEmailHtml($booking, $rooms, $method, $transId, $hotel, $qrBytes !== '', $logoBytes !== '');
-            
-            $mailCfg = [
-                'host'       => config('mail.mailers.smtp.host'),
-                'port'       => config('mail.mailers.smtp.port'),
-                'username'   => config('mail.mailers.smtp.username'),
-                'password'   => config('mail.mailers.smtp.password'),
-                'encryption' => config('mail.mailers.smtp.encryption'),
-                'from_email' => config('mail.from.address'),
-                'from_name'  => config('mail.from.name'),
-            ];
+            $viewData  = $this->buildPaymentEmailData($booking, $rooms, $method, $transId, $hotel, $qrBytes !== '', $logoBytes !== '');
 
-            $this->sendMailWithPHPMailer($to, $name, $subject, $body, $mailCfg, $qrBytes, $logoBytes);
+            \Illuminate\Support\Facades\Mail::to($to, $name)
+                ->send(new \App\Mail\BookingConfirmedMail($viewData, $subject, $qrBytes, $logoBytes));
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Payment receipt delivery failed', ['booking_id' => $booking->id, 'exception' => get_class($e)]);
+            \Illuminate\Support\Facades\Log::warning('Payment receipt delivery failed', [
+                'booking_id' => $booking->id,
+                'exception' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
         }
     }
 
     private function generateQrCodeBytes(Booking $booking): string
     {
-        if (!class_exists('Endroid\QrCode\QrCode')) {
+        try {
+            $qrData = app(\App\Services\CheckInTokenService::class)->qrPayload($booking);
+
+            return \App\Support\PurePhpQrPng::generate($qrData, 300, 10);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('QR generation fallback failed', [
+                'booking_id' => $booking->id,
+                'message' => $e->getMessage(),
+            ]);
+
             return '';
         }
-
-        $qr_data = app(\App\Services\CheckInTokenService::class)->qrPayload($booking);
-
-        $qr = QrCode::create($qr_data)
-            ->setEncoding(new Encoding('UTF-8'))
-            ->setErrorCorrectionLevel(new ErrorCorrectionLevelHigh())
-            ->setSize(300)
-            ->setMargin(10)
-            ->setForegroundColor(new Color(0, 0, 0))
-            ->setBackgroundColor(new Color(255, 255, 255));
-
-        $writer = new PngWriter();
-        return $writer->write($qr)->getString();
     }
 
-    private function sendMailWithPHPMailer(string $to, string $name, string $subject, string $body, array $mailCfg, ?string $qrBytes = null, ?string $logoBytes = null): void
-    {
-        if (empty($to)) return;
-
-        if (class_exists('PHPMailer\PHPMailer\PHPMailer') && !empty($mailCfg['host'])) {
-            $mail = new PHPMailer(true);
-            $mail->isSMTP();
-            $mail->Host       = $mailCfg['host'];
-            $mail->SMTPAuth   = true;
-            $mail->Username   = $mailCfg['username'];
-            $mail->Password   = str_replace(' ', '', (string) ($mailCfg['password'] ?? ''));
-            $mail->SMTPSecure = $mailCfg['encryption'] ?? 'tls';
-            $mail->Port       = $mailCfg['port'] ?? 587;
-            $mail->CharSet    = 'UTF-8';
-            $mail->setFrom($mailCfg['from_email'] ?? $mailCfg['username'], $mailCfg['from_name'] ?? 'Khách Sạn');
-            $mail->addAddress($to, $name);
-            
-            if ($logoBytes) {
-                $mail->addStringEmbeddedImage($logoBytes, 'royal-hotel-logo', 'Royal_Hotel_Logo.png', PHPMailer::ENCODING_BASE64, 'image/png');
-            }
-            if ($qrBytes) {
-                $mail->addStringEmbeddedImage($qrBytes, 'checkin-qr', 'CheckIn_QR.png', PHPMailer::ENCODING_BASE64, 'image/png');
-                $mail->addStringAttachment($qrBytes, 'CheckIn_QR.png', PHPMailer::ENCODING_BASE64, 'image/png');
-            }
-            
-            $mail->isHTML(true);
-            $mail->Subject = $subject;
-            $mail->Body    = $body;
-            $mail->AltBody = preg_replace('/\s+/u', ' ', trim(strip_tags($body))) ?: $subject;
-            $mail->send();
-            return;
-        }
-
-        // Fallback: Laravel default mailer
-        \Illuminate\Support\Facades\Mail::html($body, function ($message) use ($to, $name, $subject, $qrBytes, $logoBytes) {
-            $message->to($to, $name)
-                    ->subject($subject);
-            $replacements = [];
-            if ($logoBytes) {
-                $replacements['cid:royal-hotel-logo'] = $message->embedData($logoBytes, 'Royal_Hotel_Logo.png', 'image/png');
-            }
-            if ($qrBytes) {
-                $replacements['cid:checkin-qr'] = $message->embedData($qrBytes, 'CheckIn_QR.png', 'image/png');
-                $message->attachData($qrBytes, 'CheckIn_QR.png', ['mime' => 'image/png']);
-            }
-            if ($replacements) {
-                $message->getSymfonyMessage()->html(str_replace(array_keys($replacements), array_values($replacements), $body));
-            }
-        });
-    }
-
-    private function buildPaymentEmailHtml(Booking $b, $rooms, string $method, string $transId, string $hotel, bool $hasQr = false, bool $hasLogo = false): string
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildPaymentEmailData(Booking $b, $rooms, string $method, string $transId, string $hotel, bool $hasQr = false, bool $hasLogo = false): array
     {
         $paid = $b->successfulPaymentAmount();
         $depositPrice = $paid > 0
@@ -820,7 +764,7 @@ class PaymentController extends Controller
             $refundDeadlineDays = 5;
         }
 
-        return view('emails.booking_confirmation', [
+        return [
             'booking' => $b,
             'rooms' => $rooms,
             'methodLabel' => $methodLabel,
@@ -835,7 +779,12 @@ class PaymentController extends Controller
             'depositFormatted' => $depositFormatted,
             'remainingFormatted' => $remainingFormatted,
             'refundDeadlineDays' => $refundDeadlineDays,
-        ])->render();
+        ];
+    }
+
+    private function buildPaymentEmailHtml(Booking $b, $rooms, string $method, string $transId, string $hotel, bool $hasQr = false, bool $hasLogo = false): string
+    {
+        return view('emails.booking_confirmation', $this->buildPaymentEmailData($b, $rooms, $method, $transId, $hotel, $hasQr, $hasLogo))->render();
     }
     public function staffCheckoutPayment(Request $request, int $bookingId)
     {

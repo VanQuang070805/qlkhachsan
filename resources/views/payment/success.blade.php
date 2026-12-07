@@ -220,11 +220,8 @@
 
     if (empty($qr_base64) && !empty($checkin_token)) {
         try {
-            $qrObj = \Endroid\QrCode\QrCode::create($checkin_token)
-                ->setSize(288)
-                ->setMargin(16);
-            $writer = new \Endroid\QrCode\Writer\PngWriter();
-            $qr_base64 = base64_encode($writer->write($qrObj)->getString());
+            $pngBytes = \App\Support\PurePhpQrPng::generate($checkin_token, 288, 16);
+            $qr_base64 = $pngBytes !== '' ? base64_encode($pngBytes) : null;
         } catch (\Throwable $e) {
             $qr_base64 = null;
         }

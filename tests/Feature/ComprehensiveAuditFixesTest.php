@@ -858,4 +858,115 @@ class ComprehensiveAuditFixesTest extends TestCase
 
         $this->travelBack();
     }
+
+    public function test_gd_free_png_qr_booking_confirmation_email_and_staff_portal_review_link_redirect(): void
+    {
+        // 1. Verify PurePhpQrPng::generatePurePhp produces a valid PNG binary without ext-gd
+        $pngBytes = \App\Support\PurePhpQrPng::generatePurePhp('ROYAL-CHECKIN:v1:123:' . str_repeat('A', 32) . '|HOTEL:Rosaliza Hotel', 300, 10);
+        $this->assertNotSame('', $pngBytes);
+        $this->assertSame("\x89PNG\r\n\x1a\n", substr($pngBytes, 0, 8));
+        $this->assertStringContainsString('IHDR', $pngBytes);
+        $this->assertStringContainsString('IDAT', $pngBytes);
+        $this->assertStringContainsString('IEND', $pngBytes);
+
+        // 2. Verify confirming a VietQR payment dispatches BookingConfirmedMail with PNG QR attachment
+        \Illuminate\Support\Facades\Mail::fake();
+
+        $customer = User::create([
+            'username' => 'booking_mail_cust',
+            'fullname' => 'Tran Quoc Bao',
+            'email' => 'quoc-bao@example.test',
+            'phone' => '0988777666',
+            'password' => Hash::make('secret123'),
+            'role' => 'customer',
+            'verified' => true,
+        ]);
+
+        $type = RoomType::create([
+            'type_name' => 'Royal Heritage Suite',
+            'price' => 2000000,
+            'max_adults' => 2,
+            'max_children' => 1,
+            'max_guests' => 3,
+        ]);
+        $room = Room::create([
+            'room_number' => '808',
+            'room_type_id' => $type->id,
+            'floor' => 8,
+            'status' => Room::STATUS_AVAILABLE,
+        ]);
+
+        $booking = Booking::create([
+            'user_id' => $customer->id,
+            'customer_name' => 'Tran Quoc Bao',
+            'customer_email' => 'quoc-bao@example.test',
+            'customer_phone' => '0988777666',
+            'check_in' => now('Asia/Ho_Chi_Minh')->addDays(5)->toDateString(),
+            'check_out' => now('Asia/Ho_Chi_Minh')->addDays(7)->toDateString(),
+            'adult_count' => 2,
+            'child_count' => 0,
+            'total_price' => 4000000,
+            'deposit_amount' => 2000000,
+            'payment_method' => 'vietqr',
+            'payment_status' => 'pending',
+            'status' => 'pending',
+        ]);
+        $booking->rooms()->attach($room->id);
+
+        $this->mock(\App\Services\Payment\VietQRService::class, function ($mock) {
+            $mock->shouldReceive('checkTransaction')->once()->andReturn([
+                'id' => 'SEPAY-TX-888999',
+                'amount' => 2000000,
+            ]);
+        });
+
+        $custSession = [
+            'customer_user_id' => $customer->id,
+            'user_id' => $customer->id,
+            'customer_user' => ['id' => $customer->id, 'role' => 'customer', 'verified' => true],
+            'user' => ['id' => $customer->id, 'role' => 'customer', 'verified' => true],
+        ];
+
+        $this->withSession($custSession)->actingAs($customer)
+            ->getJson(route('payment.check', $booking->id))
+            ->assertOk()
+            ->assertJsonPath('status', 'paid');
+
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\BookingConfirmedMail::class, function ($mail) use ($booking) {
+            $html = $mail->render();
+
+            return $mail->hasTo('quoc-bao@example.test')
+                && $mail->qrBytes !== ''
+                && substr($mail->qrBytes, 0, 8) === "\x89PNG\r\n\x1a\n"
+                && str_contains($html, '#' . $booking->id)
+                && str_contains($html, '2.000.000 ₫');
+        });
+
+        // 3. Verify review_request email generated from Staff portal points to CUSTOMER_PORTAL_URL
+        config([
+            'services.portal.context' => 'staff',
+            'services.portal.customer_url' => 'https://rosalizahotel.duckdns.org',
+            'app.url' => 'https://rosaliza-staff.duckdns.org',
+        ]);
+
+        $reviewHtml = view('emails.review_request', [
+            'booking' => $booking->fresh('rooms.roomType'),
+            'roomTypes' => collect([$type]),
+        ])->render();
+
+        $this->assertStringContainsString(
+            'https://rosalizahotel.duckdns.org/reviews/create?booking_id=' . $booking->id . '&amp;room_type_id=' . $type->id,
+            $reviewHtml
+        );
+        $this->assertStringNotContainsString('rosaliza-staff.duckdns.org', $reviewHtml);
+
+        // 4. Verify opening an old review email link on Staff or Admin portal redirects (302) to Customer portal instead of 403
+        $this->withHeader('X-Portal-Context', 'staff')
+            ->get('https://rosaliza-staff.duckdns.org/reviews/create?booking_id=' . $booking->id . '&room_type_id=' . $type->id)
+            ->assertRedirect('https://rosalizahotel.duckdns.org/reviews/create?booking_id=' . $booking->id . '&room_type_id=' . $type->id);
+
+        $this->withHeader('X-Portal-Context', 'admin')
+            ->get('https://rosaliza-admin.duckdns.org/reviews/create?booking_id=' . $booking->id . '&room_type_id=' . $type->id)
+            ->assertRedirect('https://rosalizahotel.duckdns.org/reviews/create?booking_id=' . $booking->id . '&room_type_id=' . $type->id);
+    }
 }
