@@ -13,19 +13,49 @@
     $totalNights = $bookings->sum(fn($b) => \Carbon\Carbon::parse($b->check_in)->diffInDays($b->check_out));
     $selectedRoomTypeId = isset($roomTypeId) ? (int) $roomTypeId : 0;
     $availableRoomTypes = $roomTypes ?? collect();
+    $hasActiveFilters = ($q !== '' || $selectedRoomTypeId > 0 || $status !== 'all');
 @endphp
 
 <div class="aeth-canvas my-bookings-page">
     <div class="aeth-spatial-7xl aeth-animate-in">
 
-        {{-- 1. Tiêu đề & Thanh tìm kiếm, lọc hạng phòng --}}
+        {{-- 1. Tiêu đề trang & Thống kê tổng quan --}}
         <div class="my-bookings-header">
-            <div>
+            <div class="my-bookings-heading-group">
                 <div class="my-bookings-eyebrow">KHO LƯU TRỮ KỲ NGHỈ</div>
                 <h1 class="my-bookings-title">Lịch Sử Đặt Phòng</h1>
             </div>
 
-            <form class="my-bookings-filter-form" id="bookingFilterForm" action="{{ route('booking.mine') }}" method="GET">
+            <div class="my-bookings-summary-pills" aria-label="Tổng quan lưu trú">
+                <span class="my-bookings-stat-pill">
+                    <i class="bi bi-moon-stars" aria-hidden="true"></i>
+                    <span><strong>{{ $totalNights }}</strong> đêm lưu trú</span>
+                </span>
+                <span class="my-bookings-stat-pill">
+                    <i class="bi bi-calendar2-check" aria-hidden="true"></i>
+                    <span><strong>{{ $allCount }}</strong> đơn đặt phòng</span>
+                </span>
+            </div>
+        </div>
+
+        {{-- 2. Thanh điều khiển hợp nhất: Trạng thái + Tìm kiếm + Lọc hạng phòng + Đặt lại --}}
+        <div class="my-bookings-segmented-bar my-bookings-toolbar">
+            <div class="my-bookings-tabs" id="statusFilterPills" role="tablist" aria-label="Lọc trạng thái đặt phòng">
+                <button type="button" class="btn btn-sm rounded-pill filter-tab {{ $status === 'all' ? 'is-active' : '' }}" data-filter="all" onclick="filterByStatus('all')">
+                    Tất cả <span class="badge bg-slate-100 text-slate-600 rounded-pill ms-1">{{ $allCount }}</span>
+                </button>
+                <button type="button" class="btn btn-sm rounded-pill filter-tab {{ $status === 'upcoming' ? 'is-active' : '' }}" data-filter="upcoming" onclick="filterByStatus('upcoming')">
+                    Đã Đặt <span class="badge bg-blue-50 text-primary rounded-pill ms-1">{{ $upcomingCount }}</span>
+                </button>
+                <button type="button" class="btn btn-sm rounded-pill filter-tab {{ $status === 'completed' ? 'is-active' : '' }}" data-filter="completed" onclick="filterByStatus('completed')">
+                    Hoàn thành <span class="badge bg-slate-100 text-slate-600 rounded-pill ms-1">{{ $completedCount }}</span>
+                </button>
+                <button type="button" class="btn btn-sm rounded-pill filter-tab {{ $status === 'cancelled' ? 'is-active' : '' }}" data-filter="cancelled" onclick="filterByStatus('cancelled')">
+                    Đã hủy <span class="badge bg-slate-100 text-slate-600 rounded-pill ms-1">{{ $cancelledCount }}</span>
+                </button>
+            </div>
+
+            <form class="my-bookings-filter-form {{ $hasActiveFilters ? 'has-reset' : '' }}" id="bookingFilterForm" action="{{ route('booking.mine') }}" method="GET">
                 <input type="hidden" name="status" id="bookingStatusInput" value="{{ $status }}">
 
                 <div class="my-bookings-search-wrap">
@@ -38,7 +68,7 @@
                         value="{{ $q }}"
                         id="bookingSearchInput"
                         class="my-bookings-search-input"
-                        placeholder="Mã #ID, số phòng (101), hạng phòng..."
+                        placeholder="Tìm mã #ID, số phòng, hạng phòng..."
                         aria-label="Tìm mã đặt phòng, số phòng hoặc hạng phòng"
                         oninput="handleBookingFilter()"
                     >
@@ -66,42 +96,16 @@
                     <i class="bi bi-chevron-down my-bookings-select-chevron" aria-hidden="true"></i>
                 </div>
 
-                @if($q !== '' || $selectedRoomTypeId > 0 || $status !== 'all')
-                    <a href="{{ route('booking.mine') }}" class="my-bookings-reset-link">
-                        <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
-                        <span>Đặt lại lọc</span>
+                @if($hasActiveFilters)
+                    <a href="{{ route('booking.mine') }}" class="my-bookings-reset-link" title="Đặt lại toàn bộ bộ lọc" aria-label="Đặt lại toàn bộ bộ lọc">
+                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                        <span>Đặt lại</span>
                     </a>
                 @endif
             </form>
         </div>
 
-        {{-- 2. Thanh phân đoạn trạng thái --}}
-        <div class="my-bookings-segmented-bar">
-            <div class="my-bookings-tabs" id="statusFilterPills" role="tablist" aria-label="Lọc trạng thái đặt phòng">
-                <button type="button" class="btn btn-sm rounded-pill px-3 filter-tab {{ $status === 'all' ? 'is-active' : '' }}" data-filter="all" onclick="filterByStatus('all')">
-                    Tất cả <span class="badge bg-slate-100 text-slate-600 rounded-pill ms-1">{{ $allCount }}</span>
-                </button>
-                <button type="button" class="btn btn-sm rounded-pill px-3 filter-tab {{ $status === 'upcoming' ? 'is-active' : '' }}" data-filter="upcoming" onclick="filterByStatus('upcoming')">
-                    Đã Đặt <span class="badge bg-blue-50 text-primary rounded-pill ms-1">{{ $upcomingCount }}</span>
-                </button>
-                <button type="button" class="btn btn-sm rounded-pill px-3 filter-tab {{ $status === 'completed' ? 'is-active' : '' }}" data-filter="completed" onclick="filterByStatus('completed')">
-                    Hoàn thành <span class="badge bg-slate-100 text-slate-600 rounded-pill ms-1">{{ $completedCount }}</span>
-                </button>
-                <button type="button" class="btn btn-sm rounded-pill px-3 filter-tab {{ $status === 'cancelled' ? 'is-active' : '' }}" data-filter="cancelled" onclick="filterByStatus('cancelled')">
-                    Đã hủy <span class="badge bg-slate-100 text-slate-600 rounded-pill ms-1">{{ $cancelledCount }}</span>
-                </button>
-            </div>
-
-            <div class="d-none d-lg-flex align-items-center gap-3 pe-2 text-slate-600" style="font-size: 12px; font-weight: 500;">
-                <span><i class="bi bi-moon-stars me-1" aria-hidden="true"></i> {{ $totalNights }} đêm lưu trú</span>
-                <span><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i> {{ $allCount }} đơn đặt phòng</span>
-            </div>
-        </div>
-
         {{-- 3. Danh sách thẻ đặt phòng --}}
-        @php
-            $hasActiveFilters = ($q !== '' || $selectedRoomTypeId > 0 || $status !== 'all');
-        @endphp
         @if($bookings->isEmpty())
             <div class="text-center py-5 bg-white rounded-4 border border-slate-200 shadow-xs my-4 px-3">
                 <i class="bi bi-calendar2-heart text-slate-300" style="font-size: 44px;" aria-hidden="true"></i>
@@ -540,8 +544,11 @@
     flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px 20px;
     margin-bottom: 18px;
+}
+.my-bookings-heading-group {
+    min-width: 0;
 }
 .my-bookings-eyebrow {
     font-size: 11px;
@@ -558,148 +565,51 @@
     letter-spacing: -0.03em;
     margin: 0;
 }
-.my-bookings-filter-form {
-    display: flex;
+.my-bookings-summary-pills {
+    display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
-.my-bookings-search-wrap {
-    position: relative;
-    display: flex;
+.my-bookings-stat-pill {
+    display: inline-flex;
     align-items: center;
-    min-width: min(100%, 290px);
-    flex: 1 1 260px;
-}
-.my-bookings-search-btn {
-    position: absolute;
-    left: 6px;
-    width: 34px;
+    gap: 6px;
     height: 34px;
-    border: none;
-    border-radius: 50%;
-    background: transparent;
-    color: #64748b;
-    display: grid;
-    place-items: center;
-}
-.my-bookings-page .my-bookings-search-input,
-input.my-bookings-search-input {
-    width: 100%;
-    min-height: 44px;
-    padding: 8px 38px 8px 40px;
+    padding: 0 13px;
     border-radius: 999px;
-    border: 1px solid #dce3ea;
-    background: #ffffff;
-    color: #0f172a;
-    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-    font-size: 13.5px !important;
-    font-weight: 500 !important;
-    line-height: 1.3 !important;
-}
-.my-bookings-search-input:focus {
-    outline: none;
-    border-color: #64748b;
-    box-shadow: none;
-}
-.my-bookings-clear-btn {
-    position: absolute;
-    right: 8px;
-    width: 30px;
-    height: 30px;
-    border: none;
-    border-radius: 50%;
-    background: #f1f5f9;
-    color: #475569;
-    display: grid;
-    place-items: center;
-    font-size: 11px !important;
-}
-.my-bookings-select-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    min-width: 220px;
-}
-.my-bookings-select-icon {
-    position: absolute;
-    left: 14px;
-    color: #64748b;
-    font-size: 13.5px;
-    pointer-events: none;
-    z-index: 1;
-}
-.my-bookings-select-chevron {
-    position: absolute;
-    right: 14px;
-    color: #64748b;
-    font-size: 12px;
-    pointer-events: none;
-    z-index: 1;
-}
-.my-bookings-select-wrap.is-active .my-bookings-type-select {
-    border-color: #181715;
-    background-color: #faf8f5;
-    font-weight: 600 !important;
-}
-.my-bookings-select-wrap.is-active .my-bookings-select-icon,
-.my-bookings-select-wrap.is-active .my-bookings-select-chevron {
-    color: #181715;
-}
-.my-bookings-page .my-bookings-type-select,
-select.my-bookings-type-select {
-    width: 100%;
-    min-height: 44px;
-    padding: 0 36px 0 38px;
-    border-radius: 999px;
-    border: 1px solid #dce3ea;
-    background-color: #ffffff;
-    color: #0f172a;
-    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-    font-size: 13.5px !important;
-    font-weight: 500 !important;
-    line-height: 1.3 !important;
-    cursor: pointer;
-    appearance: none;
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    transition: border-color 0.18s ease, background-color 0.18s ease;
-}
-.my-bookings-type-select:hover,
-.my-bookings-type-select:focus {
-    outline: none;
-    border-color: #64748b;
-}
-.my-bookings-page .my-bookings-reset-link,
-a.my-bookings-reset-link {
-    min-height: 44px;
-    padding: 0 14px;
-    border-radius: 999px;
-    border: 1px solid #e2e8f0;
     background: #f8fafc;
-    color: #334155 !important;
-    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-    font-size: 13px !important;
-    font-weight: 500 !important;
-    line-height: 1.3 !important;
-    display: inline-flex;
-    align-items: center;
-    text-decoration: none;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
-.my-bookings-segmented-bar {
-    display: flex;
-    flex-wrap: wrap;
+.my-bookings-stat-pill i {
+    color: #64748b;
+    font-size: 12.5px;
+}
+.my-bookings-stat-pill strong {
+    color: #0f172a;
+    font-weight: 600;
+}
+.my-bookings-segmented-bar.my-bookings-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    justify-content: space-between;
     gap: 12px;
-    padding: 8px;
+    padding: 8px 10px;
     border-radius: 18px;
     background: #f4f5f7;
     border: 1px solid #e5e7eb;
-    margin-bottom: 20px;
+    margin-bottom: 22px;
 }
 .my-bookings-tabs {
     display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
     gap: 6px;
     overflow-x: auto;
     max-width: 100%;
@@ -710,12 +620,211 @@ a.my-bookings-reset-link {
 }
 .my-bookings-page .my-bookings-tabs .filter-tab,
 button.filter-tab {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    height: 40px;
     min-height: 40px;
+    padding: 0 13px !important;
+    flex-shrink: 0;
     white-space: nowrap;
     font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     font-size: 13px !important;
     font-weight: 500 !important;
+    line-height: 1 !important;
+}
+.my-bookings-page .my-bookings-tabs .filter-tab .badge,
+button.filter-tab .badge {
+    margin: 0 !important;
+    padding: 3px 7px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    line-height: 1.1 !important;
+    font-variant-numeric: tabular-nums;
+}
+.my-bookings-filter-form {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+}
+.my-bookings-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 210px;
+    min-width: 170px;
+    max-width: 340px;
+}
+.my-bookings-search-btn {
+    position: absolute;
+    left: 6px;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #64748b;
+    display: grid;
+    place-items: center;
+    padding: 0;
+}
+.my-bookings-page .my-bookings-search-input,
+input.my-bookings-search-input {
+    width: 100%;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 34px 0 36px;
+    border-radius: 999px;
+    border: 1px solid #dce3ea;
+    background: #ffffff;
+    color: #0f172a;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
     line-height: 1.25 !important;
+    text-overflow: ellipsis;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.my-bookings-search-input:focus {
+    outline: none;
+    border-color: #181715;
+    box-shadow: 0 0 0 3px rgba(24, 23, 21, 0.06);
+}
+.my-bookings-search-input::-webkit-search-cancel-button,
+.my-bookings-search-input::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+}
+.my-bookings-clear-btn {
+    position: absolute;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 50%;
+    background: #f1f5f9;
+    color: #475569;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    font-size: 10.5px !important;
+}
+.my-bookings-clear-btn:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+.my-bookings-select-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 204px;
+    width: 204px;
+    max-width: 204px;
+    min-width: 0;
+}
+.my-bookings-select-icon {
+    position: absolute;
+    left: 13px;
+    color: #64748b;
+    font-size: 13px;
+    pointer-events: none;
+    z-index: 1;
+}
+.my-bookings-select-chevron {
+    position: absolute;
+    right: 12px;
+    color: #64748b;
+    font-size: 11.5px;
+    pointer-events: none;
+    z-index: 1;
+}
+.my-bookings-select-wrap.is-active .my-bookings-type-select {
+    border-color: #181715;
+    background-color: #ffffff;
+    color: #181715;
+    font-weight: 600 !important;
+}
+.my-bookings-select-wrap.is-active .my-bookings-select-icon,
+.my-bookings-select-wrap.is-active .my-bookings-select-chevron {
+    color: #181715;
+}
+.my-bookings-page .my-bookings-type-select,
+select.my-bookings-type-select {
+    width: 100%;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 30px 0 34px;
+    border-radius: 999px;
+    border: 1px solid #dce3ea;
+    background-color: #ffffff;
+    color: #0f172a;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    line-height: 38px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+.my-bookings-type-select:hover,
+.my-bookings-type-select:focus {
+    outline: none;
+    border-color: #181715;
+}
+.my-bookings-page .my-bookings-reset-link,
+a.my-bookings-reset-link {
+    flex: 0 0 auto;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid #d5dde6;
+    background: #ffffff;
+    color: #1e293b !important;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.my-bookings-page .my-bookings-reset-link i,
+a.my-bookings-reset-link i {
+    font-size: 13px;
+    line-height: 1;
+    transition: transform 0.2s ease;
+}
+.my-bookings-page .my-bookings-reset-link:hover,
+a.my-bookings-reset-link:hover {
+    background: #181715;
+    border-color: #181715;
+    color: #ffffff !important;
+}
+.my-bookings-page .my-bookings-reset-link:hover span,
+.my-bookings-page .my-bookings-reset-link:hover i,
+a.my-bookings-reset-link:hover span,
+a.my-bookings-reset-link:hover i {
+    color: #ffffff !important;
+}
+.my-bookings-page .my-bookings-reset-link:hover i,
+a.my-bookings-reset-link:hover i {
+    transform: rotate(-25deg);
 }
 .my-bookings-list {
     display: flex;
@@ -996,6 +1105,28 @@ a.booking-action-btn--danger {
     color: #0f172a;
 }
 
+@media (max-width: 1099px) {
+    .my-bookings-segmented-bar.my-bookings-toolbar {
+        grid-template-columns: 1fr;
+        gap: 10px;
+        padding: 10px;
+    }
+    .my-bookings-filter-form {
+        justify-content: stretch;
+        width: 100%;
+    }
+    .my-bookings-search-wrap {
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: none;
+    }
+    .my-bookings-select-wrap {
+        flex: 0 0 215px;
+        width: 215px;
+        max-width: 215px;
+    }
+}
+
 @media (max-width: 991px) {
     .booking-card-grid {
         grid-template-columns: 170px minmax(0, 1fr);
@@ -1018,14 +1149,38 @@ a.booking-action-btn--danger {
     .my-bookings-page {
         padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
     }
-    .my-bookings-filter-form {
+    .my-bookings-summary-pills {
         width: 100%;
     }
-    .my-bookings-search-wrap,
+    .my-bookings-filter-form {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+        width: 100%;
+    }
+    .my-bookings-search-wrap {
+        grid-column: 1 / -1;
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+    }
     .my-bookings-select-wrap,
     .my-bookings-type-select {
         width: 100%;
-        flex: 1 1 100%;
+        max-width: none;
+        min-width: 0;
+    }
+    .my-bookings-filter-form:not(.has-reset) .my-bookings-select-wrap {
+        grid-column: 1 / -1;
+    }
+    .my-bookings-page .my-bookings-search-input,
+    .my-bookings-page .my-bookings-type-select,
+    .my-bookings-page .my-bookings-reset-link {
+        height: 42px;
+        min-height: 42px;
+    }
+    .my-bookings-page .my-bookings-type-select {
+        line-height: 40px !important;
     }
     .booking-card-horizontal {
         padding: 14px;
