@@ -68,7 +68,7 @@
                         value="{{ $q }}"
                         id="bookingSearchInput"
                         class="my-bookings-search-input"
-                        placeholder="Nhập mã #ID, số phòng, hạng phòng rồi nhấn Enter..."
+                        placeholder="Mã #ID, số phòng, hạng phòng..."
                         aria-label="Tìm mã đặt phòng, số phòng hoặc hạng phòng"
                         onkeydown="handleSearchKeydown(event)"
                     >
@@ -690,9 +690,10 @@ button.filter-tab .badge {
     position: relative;
     display: flex;
     align-items: center;
-    flex: 1 1 210px;
-    min-width: 170px;
-    max-width: 340px;
+    flex: 0 1 280px;
+    width: 280px;
+    min-width: 180px;
+    max-width: 280px;
 }
 .my-bookings-search-btn {
     position: absolute;
@@ -1146,13 +1147,14 @@ a.booking-action-btn--danger {
         padding: 10px;
     }
     .my-bookings-filter-form {
-        justify-content: stretch;
+        justify-content: flex-start;
         width: 100%;
     }
     .my-bookings-search-wrap {
-        flex: 1 1 auto;
-        min-width: 0;
-        max-width: none;
+        flex: 0 1 300px;
+        width: 300px;
+        min-width: 180px;
+        max-width: 300px;
     }
     .my-bookings-select-wrap {
         flex: 0 0 215px;

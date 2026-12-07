@@ -37,6 +37,33 @@
             overflow-wrap: normal;
             word-break: normal;
         }
+        body.internal-shell .report-select-pill {
+            padding-right: 30px !important;
+            min-width: 164px;
+        }
+        body.internal-shell .report-filter-field--search {
+            flex: 0 1 auto !important;
+        }
+        body.internal-shell .report-search-input {
+            width: 290px !important;
+            max-width: 100% !important;
+        }
+        @media (min-width: 1025px) {
+            body.internal-shell .booking-calendar-filter {
+                grid-template-columns: minmax(230px, 300px) minmax(145px, 170px) minmax(145px, 170px) minmax(170px, 196px) auto;
+                justify-content: start;
+            }
+        }
+        @media (max-width: 768px) {
+            body.internal-shell .report-filter-field--search .report-search-input {
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+            body.internal-shell .report-filter-field--search:has(> span) .report-search-input {
+                width: auto !important;
+                max-width: 65% !important;
+            }
+        }
     </style>
     @stack('styles')
 </head>

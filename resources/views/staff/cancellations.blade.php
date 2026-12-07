@@ -38,9 +38,9 @@
         @else
             <form class="report-filter-bar mb-3" onsubmit="return false;">
                 <div class="report-filter-inputs">
-                    <label class="report-filter-field" style="min-width: 260px; flex: 1;">
+                    <label class="report-filter-field report-filter-field--search">
                         <span>Tìm booking đã hủy</span>
-                        <input type="search" data-cancellation-search class="report-input-pill w-100" placeholder="Mã đặt phòng, tên khách, số phòng…">
+                        <input type="search" data-cancellation-search class="report-input-pill report-search-input" placeholder="Mã đặt phòng, tên khách, số phòng…">
                     </label>
                     <label class="report-filter-field">
                         <span>Trạng thái hoàn</span>
@@ -169,9 +169,9 @@
 
     <form class="report-filter-bar mb-3" onsubmit="return false;">
         <div class="report-filter-inputs">
-            <label class="report-filter-field position-relative" style="min-width: 260px; flex: 1;">
+            <label class="report-filter-field report-filter-field--search position-relative">
                 <i class="bi bi-search position-absolute text-muted" style="left: 12px; top: 50%; transform: translateY(-50%); font-size: 0.8rem; pointer-events: none;"></i>
-                <input type="search" data-refund-search class="report-input-pill w-100 ps-4" aria-label="Tìm yêu cầu hoàn tiền" placeholder="Mã đặt phòng, tên khách, số điện thoại…" style="padding-left: 32px !important;">
+                <input type="search" data-refund-search class="report-input-pill report-search-input ps-4" aria-label="Tìm yêu cầu hoàn tiền" placeholder="Mã đặt phòng, tên khách, SĐT…" style="padding-left: 32px !important;">
             </label>
             <label class="report-filter-field">
                 <span>Trạng thái</span>

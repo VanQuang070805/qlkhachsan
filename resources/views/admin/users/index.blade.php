@@ -15,9 +15,9 @@
 
 <form class="report-filter-bar mb-3" method="GET" action="{{ route('admin.users.index') }}">
     <div class="report-filter-inputs">
-        <label class="report-filter-field position-relative" style="min-width: 240px; flex: 1;">
+        <label class="report-filter-field report-filter-field--search position-relative">
             <i class="bi bi-search position-absolute text-muted" style="left: 12px; top: 50%; transform: translateY(-50%); font-size: 0.8rem; pointer-events: none;"></i>
-            <input name="search" value="{{ request('search') }}" class="report-input-pill w-100 ps-4" placeholder="Tìm tên, email hoặc tài khoản…" style="padding-left: 32px !important;">
+            <input name="search" value="{{ request('search') }}" class="report-input-pill report-search-input ps-4" placeholder="Tìm tên, email hoặc tài khoản…" style="padding-left: 32px !important;">
         </label>
         <label class="report-filter-field">
             <span>Vai trò</span>

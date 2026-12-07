@@ -56,6 +56,7 @@
     .operations-tier-1 {
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 12px;
         flex-wrap: wrap;
     }
@@ -64,7 +65,9 @@
         display: flex;
         align-items: center;
         gap: 10px;
-        flex: 1 1 320px;
+        flex: 0 1 350px;
+        width: 350px;
+        max-width: 100%;
         min-height: 44px;
         padding: 0 16px;
         border: 1px solid rgba(0, 0, 0, 0.08);
@@ -739,6 +742,7 @@
   }
   .operations-search-box {
     flex: 1 1 100%;
+    width: 100%;
     min-width: 100%;
   }
   .operations-quick-actions {
@@ -796,7 +800,7 @@
         <div class="operations-tier-1">
             <div class="operations-search-box">
                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                <input type="search" id="search-input" placeholder="Tìm theo số phòng, tên khách, số điện thoại hoặc mã booking…" oninput="debounceFilterRooms()" aria-label="Tìm kiếm phòng và khách hàng">
+                <input type="search" id="search-input" placeholder="Tìm số phòng, tên khách, SĐT hoặc mã đơn…" oninput="debounceFilterRooms()" aria-label="Tìm kiếm phòng và khách hàng">
             </div>
 
             <div class="operations-quick-actions">

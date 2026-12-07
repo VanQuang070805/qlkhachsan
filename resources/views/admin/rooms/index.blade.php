@@ -300,8 +300,15 @@
     padding: 0 11px;
     outline: none;
 }
-.room-filter-strip input { flex: 1 1 160px; min-width: 0; }
-.room-filter-strip select { flex: 0 1 150px; }
+.room-filter-strip input { flex: 0 1 300px; width: 300px; max-width: 100%; min-width: 0; }
+.room-filter-strip select { flex: 0 0 auto; min-width: 168px; padding-right: 28px; }
+@media (max-width: 639px) {
+    .room-filter-strip input,
+    .room-filter-strip select {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+}
 .room-filter-strip input:focus,
 .room-filter-strip select:focus { border-color: #64748b; background: #ffffff; }
 .apple-status-pill--maintenance .apple-dot { background: #ef4444; }

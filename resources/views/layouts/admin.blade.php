@@ -28,6 +28,23 @@
             overflow-wrap: normal;
             word-break: normal;
         }
+        body.internal-shell .report-select-pill {
+            padding-right: 30px !important;
+            min-width: 164px;
+        }
+        body.internal-shell .report-filter-field--search {
+            flex: 0 1 auto !important;
+        }
+        body.internal-shell .report-search-input {
+            width: 290px !important;
+            max-width: 100% !important;
+        }
+        @media (max-width: 768px) {
+            body.internal-shell .report-filter-field--search .report-search-input {
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+        }
     </style>
     @stack('styles')
 </head>

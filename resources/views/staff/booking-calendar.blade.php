@@ -31,7 +31,7 @@
             <span>Tìm kiếm</span>
             <span class="schedule-input-wrap">
                 <i class="bi bi-search" aria-hidden="true"></i>
-                <input id="schedule-search" name="q" type="search" value="{{ $search }}" placeholder="Tên, SĐT, email, mã booking, số phòng">
+                <input id="schedule-search" name="q" type="search" value="{{ $search }}" placeholder="Tên khách, SĐT, mã đơn, số phòng…">
             </span>
         </label>
         <label for="schedule-from">
