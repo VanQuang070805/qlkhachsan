@@ -18,7 +18,7 @@ class BookingCalendarTest extends TestCase
 
     public function test_admin_can_search_the_booking_calendar_by_room_number(): void
     {
-        $this->travelTo(Carbon::parse('2026-11-20 10:00:00', 'Asia/Ho_Chi_Minh'));
+        $this->travelTo(Carbon::parse('2026-11-20 12:30:00', 'Asia/Ho_Chi_Minh'));
         [$booking] = $this->bookingWithRoom('101', 'Nguyễn Minh Anh', 'confirmed');
         $admin = $this->internalUser('calendar-admin@example.test', 'admin');
 
@@ -35,10 +35,25 @@ class BookingCalendarTest extends TestCase
 
     public function test_authorized_staff_can_check_in_early_when_every_room_is_available(): void
     {
-        $this->travelTo(Carbon::parse('2026-11-20 09:30:00', 'Asia/Ho_Chi_Minh'));
-        [$booking, $room] = $this->bookingWithRoom('102', 'Trần Thu Hà', 'confirmed');
+        [$booking, $room] = $this->bookingWithRoom('102', 'Trần Thu Hà', 'confirmed', '2026-11-20');
         $staff = $this->internalUser('calendar-staff@example.test', 'receptionist');
 
+        // Before 12:00 on arrival day -> rejected and schedule shows "Check-in sớm từ 12:00"
+        $this->travelTo(Carbon::parse('2026-11-20 11:59:00', 'Asia/Ho_Chi_Minh'));
+        $this->asInternal($staff)
+            ->get(route('staff.booking-calendar', ['q' => '102']))
+            ->assertOk()
+            ->assertSee('Check-in sớm từ 12:00')
+            ->assertDontSee(route('staff.bookings.early-checkin', $booking->id), false);
+
+        $this->asInternal($staff)
+            ->patch(route('staff.bookings.early-checkin', $booking->id))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Chỉ hỗ trợ check-in sớm từ 12:00 đến 13:59 ngày nhận phòng.');
+        $this->assertSame('confirmed', $booking->fresh()->status);
+
+        // Between 12:00 and 13:59 on arrival day -> early check-in allowed
+        $this->travelTo(Carbon::parse('2026-11-20 12:15:00', 'Asia/Ho_Chi_Minh'));
         $this->asInternal($staff)
             ->patch(route('staff.bookings.early-checkin', $booking->id))
             ->assertRedirect()
@@ -52,7 +67,7 @@ class BookingCalendarTest extends TestCase
 
     public function test_early_check_in_still_rejects_a_booking_before_its_arrival_date(): void
     {
-        $this->travelTo(Carbon::parse('2026-11-20 09:30:00', 'Asia/Ho_Chi_Minh'));
+        $this->travelTo(Carbon::parse('2026-11-20 12:30:00', 'Asia/Ho_Chi_Minh'));
         [$booking] = $this->bookingWithRoom('103', 'Lê Quốc Bảo', 'confirmed', '2026-11-21');
         $staff = $this->internalUser('future-checkin@example.test', 'receptionist');
 
@@ -67,7 +82,7 @@ class BookingCalendarTest extends TestCase
 
     public function test_booking_detail_exposes_edit_cancel_and_early_checkin_actions(): void
     {
-        $this->travelTo(Carbon::parse('2026-11-20 10:00:00', 'Asia/Ho_Chi_Minh'));
+        $this->travelTo(Carbon::parse('2026-11-20 12:30:00', 'Asia/Ho_Chi_Minh'));
         [$booking] = $this->bookingWithRoom('104', 'Đỗ Ngọc Lan', 'confirmed');
         $staff = $this->internalUser('detail-staff@example.test', 'receptionist');
 
@@ -149,7 +164,7 @@ class BookingCalendarTest extends TestCase
 
     public function test_admin_operational_routes_use_dedicated_admin_prefix_and_block_receptionists(): void
     {
-        $this->travelTo(Carbon::parse('2026-11-20 10:00:00', 'Asia/Ho_Chi_Minh'));
+        $this->travelTo(Carbon::parse('2026-11-20 12:30:00', 'Asia/Ho_Chi_Minh'));
         [$booking] = $this->bookingWithRoom('202', 'Phạm Hoàng Nam', 'confirmed');
         $admin = $this->internalUser('portal-admin@example.test', 'admin');
         $staff = $this->internalUser('portal-staff@example.test', 'receptionist');

@@ -30,7 +30,7 @@
     </header>
 
     <section class="booking-detail-summary" aria-label="Tóm tắt booking">
-        <div><span>Nhận phòng</span><strong>{{ $booking->check_in?->format('d/m/Y') }}</strong><small>14:00, có thể check-in sớm khi phòng trống</small></div>
+        <div><span>Nhận phòng</span><strong>{{ $booking->check_in?->format('d/m/Y') }}</strong><small>14:00 (hỗ trợ check-in sớm 12:00 - 13:59 khi phòng trống)</small></div>
         <div><span>Trả phòng</span><strong>{{ $booking->check_out?->format('d/m/Y') }}</strong><small>{{ $booking->scheduledCheckoutAt()->format('H:i') }}</small></div>
         <div><span>Khách</span><strong>{{ $booking->adult_count }} người lớn</strong><small>{{ $booking->child_count }} trẻ em</small></div>
         <div><span>Tổng tiền</span><strong>{{ number_format((float) $booking->total_price, 0, ',', '.') }} đ</strong><small>{{ $booking->payment_status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán đủ' }}</small></div>
