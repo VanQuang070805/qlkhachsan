@@ -38,7 +38,7 @@ Khách đang lưu trú có thể gia hạn theo giờ với mức phí 10% giá 
 
 ## Hủy phòng và hoàn tiền
 
-Khách có thể gửi yêu cầu hủy đối với đơn ở trạng thái chờ thanh toán hoặc đã xác nhận trên trang Lịch sử đặt phòng; đơn đã nhận phòng hoặc đã hoàn tất không thể tự hủy trực tuyến. Đơn đã thanh toán tiền cọc trực tuyến được hoàn tiền cọc khi hủy đúng thời hạn: cần hủy trước ít nhất 5 ngày đối với ngày nhận phòng vào ngày thường (thứ Hai đến thứ Sáu), hoặc trước ít nhất 3 ngày đối với ngày nhận phòng rơi vào cuối tuần (thứ Bảy, Chủ nhật) hay ngày lễ theo lịch hệ thống.
+Khách có thể gửi yêu cầu hủy đối với đơn ở trạng thái chờ thanh toán hoặc đã xác nhận trên trang Lịch sử đặt phòng; đơn đã nhận phòng hoặc đã hoàn tất không thể tự hủy trực tuyến. Đơn đã thanh toán tiền cọc trực tuyến được hoàn tiền cọc khi hủy đúng thời hạn: cần hủy trước ít nhất 3 ngày đối với ngày nhận phòng vào ngày thường (thứ Hai đến thứ Sáu), hoặc trước ít nhất 5 ngày đối với ngày nhận phòng rơi vào cuối tuần (thứ Bảy, Chủ nhật) hay ngày lễ theo lịch hệ thống.
 
 Số tiền hoàn lại tối đa bằng khoản tiền khách đã thanh toán thành công trên hệ thống. Khi đơn hủy đủ điều kiện hoàn tiền, hệ thống ghi nhận yêu cầu để bộ phận lễ tân đối soát và hoàn trả qua cổng thanh toán; tiền hoàn không tự động về tài khoản ngay tức thì lúc bấm hủy.
 

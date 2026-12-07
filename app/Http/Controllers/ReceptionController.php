@@ -920,7 +920,7 @@ class ReceptionController extends Controller
     }
     public function cancellations()
     {
-        $cancellations = \App\Models\Booking::with('rooms')
+        $cancellations = \App\Models\Booking::with(['rooms', 'paymentLogs'])
             ->where('status', 'cancelled')->orderByDesc('cancelled_at')->get()
             ->each(fn ($booking) => $booking->setAttribute('room_numbers', $booking->rooms->sortBy('room_number')->pluck('room_number')->join(', ')));
 

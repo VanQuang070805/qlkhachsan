@@ -14,6 +14,7 @@
     ];
     $roomIds = $booking->rooms->pluck('id')->all();
     $scheduleEditable = $canEdit && ! $booking->isPaid();
+    $detailNonRefundReason = $booking->status === 'cancelled' ? $booking->nonRefundReason() : null;
 @endphp
 
 <main class="booking-detail-page">
@@ -88,6 +89,44 @@
                     @endforelse
                 </div>
             </section>
+
+            @if($booking->status === 'cancelled')
+                <section class="booking-detail-panel">
+                    <header>
+                        <div>
+                            <h2>Chi tiết hủy &amp; hoàn tiền</h2>
+                            <p>{{ config('statuses.refund.'.$booking->refund_status, 'Không hoàn tiền') }}</p>
+                        </div>
+                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    </header>
+                    <div style="display: grid; gap: 10px; font-size: 0.85rem;">
+                        <div>
+                            <span class="text-muted d-block" style="font-size: 0.76rem;">Thời điểm hủy</span>
+                            <strong>{{ optional($booking->cancelled_at)->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') ?: 'Chưa ghi nhận' }}</strong>
+                        </div>
+                        <div>
+                            <span class="text-muted d-block" style="font-size: 0.76rem;">Lý do hủy phòng</span>
+                            <strong>{{ $booking->cancellation_reason ?: 'Không ghi lý do' }}</strong>
+                        </div>
+                        <div>
+                            <span class="text-muted d-block" style="font-size: 0.76rem;">Số tiền hoàn</span>
+                            <strong>{{ number_format((float) $booking->refund_amount, 0, ',', '.') }} đ</strong>
+                        </div>
+                        @if($booking->refund_account_number || $booking->refund_bank_name)
+                            <div>
+                                <span class="text-muted d-block" style="font-size: 0.76rem;">Tài khoản nhận hoàn</span>
+                                <strong>{{ $booking->refund_bank_name }} · {{ $booking->refund_account_number }} ({{ $booking->refund_account_holder }})</strong>
+                            </div>
+                        @endif
+                        @if($detailNonRefundReason)
+                            <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 10px 12px; color: #78350f; line-height: 1.45;">
+                                <strong style="display: block; color: #92400e; font-size: 0.78rem; margin-bottom: 3px;">Lý do không hoàn tiền:</strong>
+                                <span>{{ $detailNonRefundReason }}</span>
+                            </div>
+                        @endif
+                    </div>
+                </section>
+            @endif
 
             @if($canEdit)
                 <section class="booking-delete-panel">

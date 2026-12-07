@@ -71,8 +71,20 @@
             </table>
         </div>
     @else
-        <div style="background-color:#FAF9F6; border:1px solid #E6E1D6; border-radius:14px; padding:16px 20px; margin:0 0 18px 0; font-size:13.5px; color:#57534E;">
-            Đơn đặt phòng này không phát sinh khoản hoàn tiền theo chính sách thời hạn hủy phòng của khách sạn.
+        @php
+            $nonRefundReason = $booking->nonRefundReason()
+                ?: 'Đơn đặt phòng này không phát sinh khoản hoàn tiền theo chính sách thời hạn hủy phòng của khách sạn.';
+        @endphp
+        <div style="background-color:#FFFBEB; border:1px solid #FDE68A; border-radius:14px; padding:18px 20px; margin:0 0 18px 0;">
+            <h3 style="margin:0 0 10px 0; font-size:12px; font-weight:700; color:#92400E; text-transform:uppercase; letter-spacing:1.1px;">
+                Thông Tin Hoàn Tiền: Không Phát Sinh Hoàn Tiền (0 đ)
+            </h3>
+            <p style="margin:0 0 10px 0; font-size:13.5px; line-height:1.55; color:#78350F;">
+                <strong>Lý do không hoàn tiền:</strong> {{ $nonRefundReason }}
+            </p>
+            <p style="margin:0; font-size:12.5px; line-height:1.5; color:#92400E;">
+                Chính sách áp dụng: Hoàn 100% tiền cọc đã thanh toán khi hủy trước tối thiểu <strong>3 ngày</strong> đối với ngày thường (Thứ 2 - Thứ 6) hoặc <strong>5 ngày</strong> đối với cuối tuần (Thứ 7, Chủ nhật) và ngày lễ.
+            </p>
         </div>
     @endif
 

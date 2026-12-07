@@ -371,6 +371,8 @@
                                             data-refund-bank="{{ $booking->refund_bank_name ?? '' }}"
                                             data-refund-account="{{ $booking->refund_account_number ?? '' }}"
                                             data-refund-holder="{{ $booking->refund_account_holder ?? '' }}"
+                                            data-non-refund-reason="{{ $booking->nonRefundReason() ?? '' }}"
+                                            data-cancel-reason="{{ $booking->cancellation_reason ?? '' }}"
                                             onclick="openRefundModal(this)"
                                         >
                                             <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
@@ -526,16 +528,23 @@
 
 {{-- Modal 4: Chi tiết hoàn tiền --}}
 <div class="aeth-modal-backdrop" id="refundModal" role="dialog" aria-modal="true" aria-labelledby="refundModalTitle">
-    <div class="aeth-modal-box p-4" style="max-width: 430px; width: calc(100% - 28px); border-radius: 24px; background: #fff; color: #0f172a;">
+    <div class="aeth-modal-box p-4" style="max-width: 460px; width: calc(100% - 28px); border-radius: 24px; background: #fff; color: #0f172a;">
         <button type="button" class="aeth-modal-close-btn" onclick="closeModal('refundModal')" aria-label="Đóng"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         <h3 class="fw-semibold mb-3" style="font-size: 18px;" id="refundModalTitle">Chi tiết hoàn tiền</h3>
         <div class="my-booking-detail-rows mb-3">
             <div class="my-booking-detail-row"><span>Mã đặt phòng</span><strong id="refundBookingCode">--</strong></div>
             <div class="my-booking-detail-row"><span>Trạng thái</span><strong id="refundStatus">--</strong></div>
-            <div class="my-booking-detail-row"><span>Số tiền hoàn</span><span id="refundAmount" style="font-weight: 500; font-variant-numeric: tabular-nums;">--</span></div>
+            <div class="my-booking-detail-row"><span>Số tiền hoàn</span><span id="refundAmount" style="font-weight: 600; font-variant-numeric: tabular-nums;">--</span></div>
+            <div class="my-booking-detail-row" id="refundCancelReasonRow" hidden><span>Lý do hủy phòng</span><span id="refundCancelReasonText" class="text-end">--</span></div>
             <div class="my-booking-detail-row" id="refundBankRow" hidden style="border-bottom: none;"><span>Tài khoản nhận</span><strong id="refundBankSummary" class="text-end">--</strong></div>
         </div>
-        <p class="text-muted small mb-3">Lễ tân xác nhận hoàn tiền sau khi đối soát giao dịch qua cổng thanh toán.</p>
+        <div id="refundNonEligibleBox" hidden style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 12px 14px; margin-bottom: 14px;">
+            <div style="font-size: 12px; font-weight: 700; color: #92400e; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px;">
+                <i class="bi bi-info-circle-fill me-1" aria-hidden="true"></i>Lý do không hoàn tiền
+            </div>
+            <p id="refundNonEligibleReason" class="m-0" style="font-size: 13px; line-height: 1.5; color: #78350f;"></p>
+        </div>
+        <p id="refundProcessNote" class="text-muted small mb-3">Lễ tân xác nhận hoàn tiền sau khi đối soát giao dịch qua cổng thanh toán.</p>
         <button type="button" class="btn btn-outline-secondary w-100 rounded-pill" style="min-height: 44px;" onclick="closeModal('refundModal')">Đóng</button>
     </div>
 </div>
@@ -1391,11 +1400,25 @@ function copyDetailBookingCode(btn) {
 
 function openRefundModal(button) {
     const labels = @json(config('statuses.refund'));
+    const statusKey = button.dataset.refundStatus || '';
+    const nonRefundReason = (button.dataset.nonRefundReason || '').trim();
+    const cancelReason = (button.dataset.cancelReason || '').trim();
+
     document.getElementById('refundBookingCode').textContent = '#' + button.dataset.bookingId;
-    document.getElementById('refundStatus').textContent = labels[button.dataset.refundStatus] || 'Đang đối soát';
+    document.getElementById('refundStatus').textContent = labels[statusKey] || 'Đang đối soát';
     document.getElementById('refundAmount').textContent = button.dataset.refundAmount
         ? button.dataset.refundAmount + ' đ'
-        : 'Chưa ghi nhận khoản hoàn';
+        : '0 đ';
+
+    const cancelReasonRow = document.getElementById('refundCancelReasonRow');
+    const cancelReasonText = document.getElementById('refundCancelReasonText');
+    if (cancelReasonRow && cancelReasonText) {
+        cancelReasonRow.hidden = !cancelReason;
+        if (cancelReason) {
+            cancelReasonText.textContent = cancelReason;
+        }
+    }
+
     const bankRow = document.getElementById('refundBankRow');
     const bankSummary = document.getElementById('refundBankSummary');
     if (bankRow && bankSummary) {
@@ -1407,6 +1430,22 @@ function openRefundModal(button) {
                 .join(' · ');
         }
     }
+
+    const nonEligibleBox = document.getElementById('refundNonEligibleBox');
+    const nonEligibleText = document.getElementById('refundNonEligibleReason');
+    const processNote = document.getElementById('refundProcessNote');
+    const isNonRefund = statusKey === 'none' || Boolean(nonRefundReason);
+
+    if (nonEligibleBox && nonEligibleText) {
+        nonEligibleBox.hidden = !isNonRefund;
+        if (isNonRefund) {
+            nonEligibleText.textContent = nonRefundReason || 'Đơn đặt phòng không đủ điều kiện hoàn tiền theo chính sách thời hạn hủy phòng của khách sạn.';
+        }
+    }
+    if (processNote) {
+        processNote.hidden = isNonRefund;
+    }
+
     openModalHelper('refundModal');
 }
 

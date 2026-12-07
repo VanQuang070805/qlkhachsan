@@ -59,17 +59,30 @@
                     <thead><tr><th>Booking</th><th>Khách hàng</th><th>Phòng</th><th>Kỳ nghỉ</th><th>Lý do hủy</th><th>Hoàn tiền</th></tr></thead>
                     <tbody>
                     @foreach($cancelledBookings as $cancelled)
-                        <tr data-cancellation-record data-status="{{ $cancelled->refund_status }}" data-search="{{ $cancelled->id }} {{ $cancelled->customer_name }} {{ $cancelled->customer_phone }} {{ $cancelled->room_numbers }}">
+                        @php
+                            $nonRefundNote = $cancelled->nonRefundReason();
+                        @endphp
+                        <tr data-cancellation-record data-status="{{ $cancelled->refund_status }}" data-search="{{ $cancelled->id }} {{ $cancelled->customer_name }} {{ $cancelled->customer_phone }} {{ $cancelled->room_numbers }} {{ $nonRefundNote }}">
                             <td class="font-monospace fw-semibold">#{{ $cancelled->id }}<div class="small text-muted">{{ optional($cancelled->cancelled_at)->format('d/m/Y H:i') ?: 'Chưa cập nhật' }}</div></td>
                             <td>{{ $cancelled->customer_name }}<div class="small text-muted">{{ $cancelled->customer_phone }}</div></td>
                             <td>{{ $cancelled->room_numbers ?: 'Chưa gán phòng' }}</td>
-                            <td>{{ \Carbon\Carbon::parse($cancelled->check_in)->format('d/m/Y') }} → {{ \Carbon\Carbon::parse($cancelled->check_out)->format('d/m/Y') }}</td>
+                            <td>{{ \Carbon\Carbon::parse($cancelled->check_in)->format('d/m/Y') }} &rarr; {{ \Carbon\Carbon::parse($cancelled->check_out)->format('d/m/Y') }}</td>
                             <td>{{ $cancelled->cancellation_reason ?: 'Không ghi lý do' }}</td>
                             <td>
-                                <div>{{ config('statuses.refund.'.$cancelled->refund_status, 'Chưa xác định') }}</div>
+                                <div class="fw-semibold" style="color: {{ $cancelled->refund_status === 'eligible' ? '#b45309' : ($cancelled->refund_status === 'refunded' ? '#047857' : '#334155') }};">
+                                    {{ config('statuses.refund.'.$cancelled->refund_status, 'Chưa xác định') }}
+                                    @if((float) $cancelled->refund_amount > 0)
+                                        · {{ number_format((float) $cancelled->refund_amount, 0, ',', '.') }} đ
+                                    @endif
+                                </div>
                                 @if($cancelled->refund_account_number)
                                     <div class="small text-muted mt-1">
                                         {{ $cancelled->refund_bank_name }} · <span class="font-monospace">{{ $cancelled->refund_account_number }}</span> ({{ $cancelled->refund_account_holder }})
+                                    </div>
+                                @endif
+                                @if($nonRefundNote)
+                                    <div class="small mt-1" style="color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 9px; line-height: 1.45; max-width: 380px;">
+                                        <strong>Lý do không hoàn:</strong> {{ $nonRefundNote }}
                                     </div>
                                 @endif
                             </td>
@@ -83,7 +96,10 @@
             {{-- Mobile Cancellation Cards (Mobile <= 768px) --}}
             <div class="cancellations-cards-mobile d-md-none d-flex flex-column gap-3">
                 @foreach($cancelledBookings as $cancelled)
-                    <article class="card border-0 p-3" data-cancellation-record data-status="{{ $cancelled->refund_status }}" data-search="{{ $cancelled->id }} {{ $cancelled->customer_name }} {{ $cancelled->customer_phone }} {{ $cancelled->room_numbers }}" style="border-radius: 16px; border: 1px solid rgba(0,0,0,0.06) !important; background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.01);">
+                    @php
+                        $mobileNonRefundNote = $cancelled->nonRefundReason();
+                    @endphp
+                    <article class="card border-0 p-3" data-cancellation-record data-status="{{ $cancelled->refund_status }}" data-search="{{ $cancelled->id }} {{ $cancelled->customer_name }} {{ $cancelled->customer_phone }} {{ $cancelled->room_numbers }} {{ $mobileNonRefundNote }}" style="border-radius: 16px; border: 1px solid rgba(0,0,0,0.06) !important; background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.01);">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <span class="font-monospace fw-bold text-dark" style="font-size: 0.92rem;">#{{ $cancelled->id }}</span>
                             <span class="badge" style="background: {{ $cancelled->refund_status === 'eligible' ? '#fffbeb' : ($cancelled->refund_status === 'refunded' ? '#ecfdf5' : '#f8fafc') }}; color: {{ $cancelled->refund_status === 'eligible' ? '#b45309' : ($cancelled->refund_status === 'refunded' ? '#047857' : '#64748b') }}; font-size: 0.72rem; font-weight: 600; padding: 4px 8px; border-radius: 999px;">
@@ -98,10 +114,15 @@
                             <span class="badge bg-light text-slate-700 border" style="font-size: 0.75rem;">{{ $cancelled->room_numbers ?: 'Chưa gán phòng' }}</span>
                         </div>
                         <div class="d-flex flex-column gap-1 text-muted" style="font-size: 0.78rem;">
-                            <div><i class="bi bi-calendar-event me-1"></i>{{ \Carbon\Carbon::parse($cancelled->check_in)->format('d/m/Y') }} → {{ \Carbon\Carbon::parse($cancelled->check_out)->format('d/m/Y') }}</div>
+                            <div><i class="bi bi-calendar-event me-1"></i>{{ \Carbon\Carbon::parse($cancelled->check_in)->format('d/m/Y') }} &rarr; {{ \Carbon\Carbon::parse($cancelled->check_out)->format('d/m/Y') }}</div>
                             <div><i class="bi bi-chat-left-text me-1"></i>{{ $cancelled->cancellation_reason ?: 'Không ghi lý do' }}</div>
                             @if($cancelled->refund_account_number)
                                 <div class="text-dark"><i class="bi bi-bank me-1"></i>{{ $cancelled->refund_bank_name }} · <span class="font-monospace">{{ $cancelled->refund_account_number }}</span> ({{ $cancelled->refund_account_holder }})</div>
+                            @endif
+                            @if($mobileNonRefundNote)
+                                <div class="mt-1" style="color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 9px; line-height: 1.45;">
+                                    <strong>Lý do không hoàn:</strong> {{ $mobileNonRefundNote }}
+                                </div>
                             @endif
                             <div class="text-slate-400" style="font-size: 0.72rem;"><i class="bi bi-clock me-1"></i>Hủy lúc: {{ optional($cancelled->cancelled_at)->format('d/m/Y H:i') ?: 'Chưa cập nhật' }}</div>
                         </div>

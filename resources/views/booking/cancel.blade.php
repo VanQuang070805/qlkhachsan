@@ -72,9 +72,9 @@
                         <div>
                             <strong style="display: block; font-size: 13.5px; color: #854d0e; font-weight: 700;">Không đủ điều kiện hoàn tiền</strong>
                             <p style="margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: #a16207;">
-                                Đã quá thời hạn hủy miễn phí (trước {{ $deadlineDays }} ngày nhận phòng). Hủy lúc này sẽ không được hoàn tiền theo chính sách khách sạn.
+                                {{ $booking->explainNonRefundReason() }}
                                 @if($isWeekendOrHoliday)
-                                    <br><em>* Lưu ý: Ngày nhận phòng là cuối tuần hoặc ngày lễ, chính sách hủy không hoàn cọc được áp dụng.</em>
+                                    <br><em>* Lưu ý: Ngày nhận phòng thuộc cuối tuần hoặc ngày lễ áp dụng mốc hủy miễn phí trước tối thiểu 5 ngày (ngày thường trước 3 ngày).</em>
                                 @endif
                             </p>
                         </div>

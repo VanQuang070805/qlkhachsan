@@ -781,11 +781,11 @@ class PaymentController extends Controller
         ];
         $methodLabel = $supportedMethods[$method] ?? $method;
 
-        $refundDeadlineDays = 5;
+        $refundDeadlineDays = 3;
         try {
             $refundDeadlineDays = $b->refundDeadlineDays();
         } catch (\Throwable) {
-            $refundDeadlineDays = 5;
+            $refundDeadlineDays = 3;
         }
 
         return [

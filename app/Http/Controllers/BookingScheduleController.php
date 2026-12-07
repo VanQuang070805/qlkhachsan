@@ -172,6 +172,16 @@ class BookingScheduleController extends Controller
             ]);
         });
 
+        $freshBooking = Booking::with(['rooms.roomType', 'user', 'paymentLogs'])->find($booking->id);
+        $recipientEmail = trim((string) ($freshBooking?->customer_email ?: $freshBooking?->user?->email ?: ''));
+        if ($freshBooking && $recipientEmail !== '') {
+            try {
+                \Illuminate\Support\Facades\Mail::to($recipientEmail)->send(new \App\Mail\BookingCancelledMail($freshBooking));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         $prefix = $request->is('admin*') ? 'admin' : 'staff';
 
         return redirect()->route($prefix.'.booking-calendar')->with('success', "Đã hủy booking #{$booking->id}; lịch sử vẫn được lưu.");

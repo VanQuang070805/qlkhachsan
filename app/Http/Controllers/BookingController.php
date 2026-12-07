@@ -298,7 +298,7 @@ class BookingController extends Controller
             });
         };
 
-        $bookings = Booking::with(['rooms.roomType', 'stayExtensionLogs'])
+        $bookings = Booking::with(['rooms.roomType', 'stayExtensionLogs', 'paymentLogs'])
             ->where('user_id', Auth::id())
             ->when($status !== 'all', fn ($query) => $query->whereIn('status', match ($status) {
                 'upcoming' => ['pending', 'confirmed', 'checked_in'],

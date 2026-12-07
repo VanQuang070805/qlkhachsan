@@ -115,7 +115,7 @@ class CancellationController extends Controller
         });
         if (!$cancelled) return redirect()->route('booking.mine')->with('error', 'Booking này không thể hủy.');
 
-        $freshBooking = Booking::with(['rooms.roomType', 'user'])->find($id);
+        $freshBooking = Booking::with(['rooms.roomType', 'user', 'paymentLogs'])->find($id);
         $recipientEmail = trim((string) ($freshBooking?->customer_email ?: $freshBooking?->user?->email ?: ''));
         if ($freshBooking && $recipientEmail !== '') {
             try {
@@ -125,9 +125,10 @@ class CancellationController extends Controller
             }
         }
 
+        $nonRefundDetail = ! $isEligible ? $freshBooking?->nonRefundReason() : null;
         $message = $isEligible
             ? 'Hủy phòng thành công. Yêu cầu hoàn tiền và thông tin tài khoản nhận hoàn đã được gửi tới bộ phận lễ tân để giải ngân.'
-            : 'Hủy phòng thành công. Booking này không đủ điều kiện hoàn tiền vì đã quá thời hạn.';
+            : 'Hủy phòng thành công. '.($nonRefundDetail ?: 'Booking này không phát sinh khoản hoàn tiền theo chính sách khách sạn.');
 
         return redirect()->route('booking.mine')->with('success', $message);
     }
