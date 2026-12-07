@@ -541,7 +541,33 @@ class RosalizaUnifiedRemediationTest extends TestCase
             ->withSession($customerSession)
             ->get(route('booking.mine', ['q' => $otherType->type_name]))
             ->assertOk()
-            ->assertDontSee('Mã đơn #'.$booking->id);
+            ->assertDontSee('Mã đơn #'.$booking->id)
+            ->assertSee('onkeydown="handleSearchKeydown(event)"', false)
+            ->assertDontSee('oninput="handleBookingFilter()"', false);
+
+        // Cancelled booking "Đặt lại" button links directly back to the exact RoomType detail page
+        $cancelledForRebook = Booking::create([
+            'user_id' => $customer->id,
+            'customer_name' => $customer->fullname,
+            'customer_email' => $customer->email,
+            'customer_phone' => '0987111222',
+            'check_in' => now('Asia/Ho_Chi_Minh')->addDays(5)->toDateString(),
+            'check_out' => now('Asia/Ho_Chi_Minh')->addDays(7)->toDateString(),
+            'adult_count' => 2,
+            'child_count' => 0,
+            'total_price' => 3000000,
+            'deposit_amount' => 1500000,
+            'payment_method' => 'vietqr',
+            'payment_status' => 'failed',
+            'status' => 'cancelled',
+        ]);
+        $cancelledForRebook->rooms()->attach($roomA->id);
+
+        $this->actingAs($customer)
+            ->withSession($customerSession)
+            ->get(route('booking.mine', ['status' => 'cancelled']))
+            ->assertOk()
+            ->assertSee(route('rooms.detail', ['id' => $roomA->room_type_id], true), false);
 
         // Item 2: Enriched Check-in QR payload contains room info AND passes staff scan endpoint
         $qrPayload = app(\App\Services\CheckInTokenService::class)->qrPayload($booking);

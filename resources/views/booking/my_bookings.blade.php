@@ -68,9 +68,9 @@
                         value="{{ $q }}"
                         id="bookingSearchInput"
                         class="my-bookings-search-input"
-                        placeholder="Tìm mã #ID, số phòng, hạng phòng..."
+                        placeholder="Nhập mã #ID, số phòng, hạng phòng rồi nhấn Enter..."
                         aria-label="Tìm mã đặt phòng, số phòng hoặc hạng phòng"
-                        oninput="handleBookingFilter()"
+                        onkeydown="handleSearchKeydown(event)"
                     >
                     @if($q !== '')
                         <button type="button" class="my-bookings-clear-btn" onclick="clearSearchInput()" aria-label="Xóa từ khóa">
@@ -99,7 +99,7 @@
                 @if($hasActiveFilters)
                     <a href="{{ route('booking.mine') }}" class="my-bookings-reset-link" title="Đặt lại toàn bộ bộ lọc" aria-label="Đặt lại toàn bộ bộ lọc">
                         <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
-                        <span>Đặt lại</span>
+                        <span>Đặt lại lọc</span>
                     </a>
                 @endif
             </form>
@@ -337,6 +337,31 @@
                                             </a>
                                         @endforeach
                                     @else
+                                        @php
+                                            $targetRoomTypeId = $roomType?->id ?? $firstRoom?->room_type_id;
+                                            $earliestRebookDate = now('Asia/Ho_Chi_Minh')->hour >= 18
+                                                ? now('Asia/Ho_Chi_Minh')->addDay()->toDateString()
+                                                : now('Asia/Ho_Chi_Minh')->toDateString();
+                                            $maxFutureRebookDate = now('Asia/Ho_Chi_Minh')->addDays(365)->toDateString();
+                                            $origCheckIn = \Carbon\Carbon::parse($booking->check_in)->toDateString();
+                                            $origCheckOut = \Carbon\Carbon::parse($booking->check_out)->toDateString();
+                                            $rebookParams = [
+                                                'adults' => min(20, max(1, (int) $booking->adult_count)),
+                                                'children' => min(20, max(0, (int) $booking->child_count)),
+                                            ];
+                                            if (
+                                                $origCheckIn >= $earliestRebookDate
+                                                && $origCheckIn <= $maxFutureRebookDate
+                                                && $origCheckOut > $origCheckIn
+                                                && $nights <= 30
+                                            ) {
+                                                $rebookParams['check_in'] = $origCheckIn;
+                                                $rebookParams['check_out'] = $origCheckOut;
+                                            }
+                                            $rebookUrl = $targetRoomTypeId
+                                                ? route('rooms.detail', array_merge(['id' => $targetRoomTypeId], $rebookParams))
+                                                : route('rooms.index');
+                                        @endphp
                                         <button
                                             type="button"
                                             class="booking-action-btn booking-action-btn--ghost"
@@ -351,7 +376,7 @@
                                             <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
                                             <span>Hoàn tiền</span>
                                         </button>
-                                        <a href="{{ route('rooms.index') }}" class="booking-action-btn booking-action-btn--primary">
+                                        <a href="{{ $rebookUrl }}" class="booking-action-btn booking-action-btn--primary">
                                             <span>Đặt lại</span>
                                         </a>
                                     @endif
@@ -1230,42 +1255,21 @@ function filterByStatus(status) {
     window.location.assign(url);
 }
 
-function applyClientSideBookingFilter() {
-    const searchInput = document.getElementById('bookingSearchInput');
-    const roomTypeSelect = document.getElementById('bookingRoomTypeSelect');
-    const rawQuery = (searchInput?.value || '').trim().toLowerCase();
-    const cleanedQuery = rawQuery.replace(/^(?:(?:mã|ma)\s*(?:đơn|don)?|(?:đơn|don)|(?:phòng|phong)|p\.|#)+\s*#?\s*/i, '').replace(/^#/, '').trim();
-    const selectedTypeId = (roomTypeSelect?.value || '').trim();
-
-    const cards = document.querySelectorAll('#bookingCardsContainer .booking-card-horizontal');
-    if (!cards.length) return;
-
-    cards.forEach((card) => {
-        const searchText = (card.dataset.searchText || '').toLowerCase();
-        const typeIds = (card.dataset.roomTypeIds || '').split(',').map((s) => s.trim()).filter(Boolean);
-        const matchesQuery = !cleanedQuery || searchText.includes(cleanedQuery) || searchText.includes(rawQuery);
-        const matchesType = !selectedTypeId || typeIds.includes(selectedTypeId);
-        card.style.display = (matchesQuery && matchesType) ? '' : 'none';
-    });
-}
-
 function handleRoomTypeChange(selectEl) {
-    applyClientSideBookingFilter();
     const form = selectEl?.form || document.getElementById('bookingFilterForm');
     if (form) {
         form.requestSubmit ? form.requestSubmit() : form.submit();
     }
 }
 
-function handleBookingFilter() {
-    applyClientSideBookingFilter();
-    clearTimeout(window.bookingSearchTimer);
-    window.bookingSearchTimer = setTimeout(() => {
+function handleSearchKeydown(event) {
+    if (event.key === 'Enter') {
+        event.preventDefault();
         const form = document.getElementById('bookingFilterForm');
         if (form) {
             form.requestSubmit ? form.requestSubmit() : form.submit();
         }
-    }, 550);
+    }
 }
 
 function clearSearchInput() {
