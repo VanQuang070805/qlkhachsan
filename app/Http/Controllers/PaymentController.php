@@ -462,8 +462,9 @@ class PaymentController extends Controller
         $this->authorizeCustomerBooking($booking);
         abort_unless($booking->isPaid() && in_array($booking->status, ['confirmed', 'checked_in', 'completed'], true), 409, 'Thanh toán chưa được xác nhận.');
 
-        $checkin_token = in_array($booking->status, ['confirmed', 'checked_in'], true)
-            ? app(\App\Services\CheckInTokenService::class)->qrPayload($booking)
+        $tokens = app(\App\Services\CheckInTokenService::class);
+        $checkin_token = $tokens->canDisplayQr($booking)
+            ? $tokens->qrPayload($booking)
             : null;
         $qr_base64 = '';
         if ($checkin_token) {

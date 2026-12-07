@@ -15,6 +15,27 @@ class CheckInTokenService
     public const ROSALIZA_QR_PREFIX = 'ROSALIZA-CHECKIN:';
     public const LEGACY_QR_PREFIX = 'POSH-CHECKIN:';
 
+    public function canDisplayQr(Booking $booking): bool
+    {
+        if ($booking->status !== 'confirmed') {
+            return false;
+        }
+
+        if ($booking->payment_method !== 'cash' && ! $booking->isPaid()) {
+            return false;
+        }
+
+        if (! $booking->check_in || ! $booking->check_out) {
+            return false;
+        }
+
+        $now = Carbon::now('Asia/Ho_Chi_Minh');
+        $checkInDeadline = Carbon::parse($booking->check_in->toDateString().' 18:00:00', 'Asia/Ho_Chi_Minh');
+        $checkOutEnd = Carbon::parse($booking->check_out->toDateString(), 'Asia/Ho_Chi_Minh')->endOfDay();
+
+        return $now->lt($checkInDeadline) && $now->lte($checkOutEnd);
+    }
+
     public function qrPayload(Booking $booking): string
     {
         $booking->loadMissing('rooms.roomType');

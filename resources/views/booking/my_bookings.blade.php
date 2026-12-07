@@ -404,7 +404,7 @@
         </div>
 
         <div class="d-flex flex-wrap gap-2 mt-4">
-            <button type="button" id="detailOpenQrBtn" class="booking-action-btn booking-action-btn--primary flex-grow-1 justify-content-center d-none">
+            <button type="button" id="detailOpenQrBtn" class="booking-action-btn booking-action-btn--primary flex-grow-1 justify-content-center d-none" hidden disabled style="display: none !important;">
                 <i class="bi bi-qr-code" aria-hidden="true"></i>
                 <span>Mở mã QR nhận phòng</span>
             </button>
@@ -903,6 +903,16 @@ a.booking-action-btn,
     cursor: pointer !important;
     transition: transform 0.16s ease, background 0.16s ease !important;
 }
+.my-bookings-page .booking-action-btn.d-none,
+.my-bookings-page .booking-action-btn[hidden],
+button.booking-action-btn.d-none,
+button.booking-action-btn[hidden],
+a.booking-action-btn.d-none,
+a.booking-action-btn[hidden],
+#detailOpenQrBtn.d-none,
+#detailOpenQrBtn[hidden] {
+    display: none !important;
+}
 .booking-action-btn--primary,
 a.booking-action-btn--primary {
     background: #181715 !important;
@@ -1177,8 +1187,12 @@ function openBookingDetailModal(button) {
 
     const qrBtn = document.getElementById('detailOpenQrBtn');
     if (qrBtn) {
-        if (button.dataset.qrUri) {
+        const hasValidQr = Boolean((button.dataset.qrUri || '').trim());
+        if (hasValidQr) {
+            qrBtn.hidden = false;
+            qrBtn.disabled = false;
             qrBtn.classList.remove('d-none');
+            qrBtn.style.removeProperty('display');
             qrBtn.onclick = () => {
                 closeModal('bookingDetailModal');
                 openQrModal(
@@ -1190,7 +1204,10 @@ function openBookingDetailModal(button) {
                 );
             };
         } else {
+            qrBtn.hidden = true;
+            qrBtn.disabled = true;
             qrBtn.classList.add('d-none');
+            qrBtn.style.setProperty('display', 'none', 'important');
             qrBtn.onclick = null;
         }
     }

@@ -1104,5 +1104,23 @@ class ComprehensiveAuditFixesTest extends TestCase
         $this->withSession($custSession)->actingAs($customer)
             ->get(route('payment.show', $booking->id))
             ->assertRedirect(route('payment.error', $booking->id));
+
+        // 5. Check-in QR only displays for active confirmed paid bookings before 18:00 arrival deadline, and #detailOpenQrBtn hides strictly
+        $tokens = app(\App\Services\CheckInTokenService::class);
+        $booking->update(['status' => 'confirmed', 'payment_status' => 'paid', 'payment_method' => 'vietqr']);
+        $this->assertTrue($tokens->canDisplayQr($booking->fresh()));
+
+        foreach (['pending', 'checked_in', 'completed', 'cancelled'] as $nonQrStatus) {
+            $booking->update(['status' => $nonQrStatus]);
+            $this->assertFalse($tokens->canDisplayQr($booking->fresh()), "Expected canDisplayQr false for status={$nonQrStatus}");
+        }
+
+        // Cancelled booking on /my-bookings has empty data-qr-uri and hidden #detailOpenQrBtn
+        $this->withSession($custSession)->actingAs($customer)
+            ->get(route('booking.mine'))
+            ->assertOk()
+            ->assertSee('data-qr-uri=""', false)
+            ->assertSee('#detailOpenQrBtn.d-none', false)
+            ->assertDontSee('<span>Mã QR nhận phòng</span>', false);
     }
 }

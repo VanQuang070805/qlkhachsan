@@ -251,8 +251,9 @@ class BookingController extends Controller
             abort(403);
         }
 
-        $checkin_token = in_array($booking->status, ['confirmed', 'checked_in'], true)
-            ? app(\App\Services\CheckInTokenService::class)->qrPayload($booking)
+        $tokens = app(\App\Services\CheckInTokenService::class);
+        $checkin_token = $tokens->canDisplayQr($booking)
+            ? $tokens->qrPayload($booking)
             : null;
 
         return view('booking.success', compact('booking', 'checkin_token'));
@@ -318,10 +319,11 @@ class BookingController extends Controller
 
         $roomTypes = \App\Models\RoomType::orderBy('price')->get(['id', 'type_name']);
 
+        $tokens = app(\App\Services\CheckInTokenService::class);
         $checkinTokens = $bookings->getCollection()
-            ->filter(fn (Booking $booking) => in_array($booking->status, ['confirmed', 'checked_in'], true))
+            ->filter(fn (Booking $booking) => $tokens->canDisplayQr($booking))
             ->mapWithKeys(fn (Booking $booking) => [
-                $booking->id => app(\App\Services\CheckInTokenService::class)->qrPayload($booking),
+                $booking->id => $tokens->qrPayload($booking),
             ]);
 
         return view('booking.my_bookings', compact('bookings', 'bookingCounts', 'checkinTokens', 'status', 'q', 'roomTypeId', 'roomTypes'));

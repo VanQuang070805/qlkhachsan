@@ -291,7 +291,7 @@
         </div>
 
         {{-- Cụm 2 nút: Mã Check-in & Xem Lịch Sử --}}
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <div style="display: grid; grid-template-columns: {{ $checkin_token ? '1fr 1fr' : '1fr' }}; gap: 10px;">
             @if($checkin_token)
             <button type="button" class="btn-action-checkin" onclick="openQrModal()">
                 <i class="bi bi-qr-code" style="font-size: 15px;"></i>

@@ -837,11 +837,26 @@ class ReceptionController extends Controller
                 return response()->json(['success' => false, 'message' => 'Không tìm thấy thông tin đơn đặt phòng #' . $bookingId], 404);
             }
 
-            if ($token !== null && in_array((string) $booking->status, ['cancelled', 'rejected'], true)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Mã QR không còn hiệu lực do đơn đặt phòng #' . $booking->id . ' đã bị hủy.',
-                ], 400);
+            if ($token !== null) {
+                $statusStr = (string) $booking->status;
+                if (in_array($statusStr, ['cancelled', 'rejected'], true)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Mã QR không còn hiệu lực do đơn đặt phòng #' . $booking->id . ' đã bị hủy.',
+                    ], 400);
+                }
+                if ($statusStr === 'checked_in') {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Mã QR đã được sử dụng (đơn #' . $booking->id . ' đã nhận phòng).',
+                    ], 400);
+                }
+                if (in_array($statusStr, ['completed', 'checked_out'], true)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Mã QR đã hết hiệu lực (đơn #' . $booking->id . ' đã hoàn tất trả phòng).',
+                    ], 400);
+                }
             }
 
             $rooms = DB::select("
