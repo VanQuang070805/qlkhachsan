@@ -67,7 +67,7 @@ class VietQRService
         }
 
         // URL ảnh QR từ VietQR CDN (không cần API key)
-        $qrUrl   = "https://img.vietqr.io/image/{$this->bankBin}-{$this->accountNo}-compact2.png"
+        $qrUrl   = "https://img.vietqr.io/image/{$this->bankBin}-{$this->accountNo}-compact.png"
             . "?amount={$amount}"
             . "&addInfo=" . urlencode($referenceCode)
             . "&accountName=" . urlencode($this->accountName);
@@ -108,7 +108,7 @@ class VietQRService
             ]);
         }
 
-        $qrUrl = "https://img.vietqr.io/image/{$this->bankBin}-{$this->accountNo}-compact2.png"
+        $qrUrl = "https://img.vietqr.io/image/{$this->bankBin}-{$this->accountNo}-compact.png"
             . "?amount={$amount}"
             . "&addInfo=" . urlencode($referenceCode)
             . "&accountName=" . urlencode($this->accountName);

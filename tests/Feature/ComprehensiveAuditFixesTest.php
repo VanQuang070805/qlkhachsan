@@ -1032,12 +1032,15 @@ class ComprehensiveAuditFixesTest extends TestCase
             'user' => ['id' => $customer->id, 'role' => 'customer', 'verified' => true],
         ];
 
-        // 2. VietQR screen renders Be Vietnam Pro, unclipped QR image (no scale(1.04) or negative margin), and clear account details
+        // 2. VietQR screen renders Be Vietnam Pro, crisp compact.png (320px, no blurry compact2 footer), and clear account details
         $vietqrRes = $this->withSession($custSession)->actingAs($customer)
             ->get(route('payment.show', $booking->id))
             ->assertOk()
             ->assertSee('family=Be+Vietnam+Pro', false)
             ->assertSee('id="vietQrImage"', false)
+            ->assertSee('-compact.png?', false)
+            ->assertDontSee('-compact2.png?', false)
+            ->assertSee('max-width: 320px;', false)
             ->assertSee('Ngân hàng &amp; Chủ tài khoản', false)
             ->assertSee('Số tài khoản nhận')
             ->assertSee('1.800.000 đ')
@@ -1046,7 +1049,47 @@ class ComprehensiveAuditFixesTest extends TestCase
 
         $this->assertNotEmpty($vietqrRes->getContent());
 
-        // 3. MoMo HTTP 403 (e.g. Geo-IP block) gracefully redirects to payment.error instead of throwing 500
+        // 3. Scanning an old QR of a cancelled booking is rejected at Reception, and staff UI shows cancelled alert
+        $issuedQrPayload = app(\App\Services\CheckInTokenService::class)->qrPayload($booking);
+        $booking->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+
+        $staffRole = Role::firstOrCreate(['slug' => 'receptionist'], ['name' => 'Lễ tân']);
+        $staff = User::create([
+            'username' => 'qr_cancel_staff',
+            'fullname' => 'Le Tan QR',
+            'email' => 'qr-cancel-staff@example.test',
+            'password' => Hash::make('123456'),
+            'role' => 'receptionist',
+            'role_id' => $staffRole->id,
+            'verified' => true,
+        ]);
+        \Illuminate\Support\Facades\DB::table('user_permissions')->insert([
+            ['user_id' => $staff->id, 'permission_key' => User::PERMISSIONS_CONFIGURED_MARKER],
+            ['user_id' => $staff->id, 'permission_key' => 'bp_view_schedule'],
+            ['user_id' => $staff->id, 'permission_key' => 'bp_checkin_checkout'],
+        ]);
+        $staffSession = [
+            'staff_user_id' => $staff->id,
+            'user_id' => $staff->id,
+            'staff_user' => ['id' => $staff->id, 'role' => 'receptionist', 'verified' => true],
+            'user' => ['id' => $staff->id, 'role' => 'receptionist', 'verified' => true],
+        ];
+
+        $this->flushSession();
+        $this->withSession($staffSession)->actingAs($staff)
+            ->getJson(route('staff.reception.booking-by-scan', ['payload' => $issuedQrPayload]))
+            ->assertStatus(400)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', "Mã QR không còn hiệu lực do đơn đặt phòng #{$booking->id} đã bị hủy.");
+
+        $this->withSession($staffSession)->actingAs($staff)
+            ->get(route('staff.bookings'))
+            ->assertOk()
+            ->assertSee('Đơn đặt phòng này đã bị hủy');
+
+        // 4. MoMo HTTP 403 (e.g. Geo-IP block) gracefully redirects to payment.error instead of throwing 500
+        $booking->update(['status' => 'pending', 'cancelled_at' => null]);
+        $this->flushSession();
         config([
             'payment.momo.partner_code' => 'MOMO',
             'payment.momo.access_key' => 'F8BBA842ECF85',

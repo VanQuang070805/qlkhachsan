@@ -562,6 +562,10 @@ class StaffPortalApiController extends ApiController
             return $this->fail('BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt phòng từ mã quét.', 404);
         }
 
+        if (in_array((string) $booking->status, ['cancelled', 'rejected'], true)) {
+            return $this->fail('BOOKING_CANCELLED', 'Mã QR không còn hiệu lực do đơn đặt phòng #' . $booking->id . ' đã bị hủy.', 422);
+        }
+
         return $this->ok($this->formatStaffBooking($booking));
     }
 

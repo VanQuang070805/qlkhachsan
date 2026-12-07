@@ -59,11 +59,11 @@
     }
     .vietqr-qr-stage img#vietQrImage {
         width: 100%;
-        max-width: 276px;
+        max-width: 320px;
         height: auto;
         display: block;
         margin: 0 auto;
-        padding: 6px;
+        padding: 4px;
         background: #ffffff;
         border: none !important;
         border-radius: 0;
@@ -151,7 +151,7 @@
             padding: 10px 12px 2px;
         }
         .vietqr-qr-stage img#vietQrImage {
-            max-width: 238px;
+            max-width: 276px;
             padding: 4px;
         }
         .vietqr-info-table {

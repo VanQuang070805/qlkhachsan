@@ -31,7 +31,7 @@
                 @if(!empty($qrData['qr_url']))
                     <img src="{{ $qrData['qr_url'] }}"
                          alt="Mã VietQR thanh toán trả phòng"
-                         style="width:100%;max-width:268px;display:block;margin:0 auto;padding:6px;background:#ffffff;border:none;border-radius:0;object-fit:contain">
+                         style="width:100%;max-width:300px;display:block;margin:0 auto;padding:4px;background:#ffffff;border:none;border-radius:0;object-fit:contain">
                 @else
                     <div style="width:260px;height:260px;background:#f1f5f9;border-radius:12px;display:flex;align-items:center;justify-content:center;margin:0 auto;font-size:48px;color:#475569"><i class="bi bi-bank" aria-hidden="true"></i></div>
                     <p style="color:#475569;margin-top:12px;font-size:13px">Không tạo được mã QR. Vui lòng dùng thông tin chuyển khoản bên dưới.</p>

@@ -4198,6 +4198,8 @@
         const alertContainer = document.getElementById('qr-status-alert');
         const btnAction = document.getElementById('btn-qr-action');
         
+        btnAction.style.display = 'none';
+        btnAction.onclick = null;
         alertContainer.style.display = 'flex';
         alertContainer.className = 'alert mt-4 mb-0 py-3 d-flex align-items-center gap-3';
         
@@ -4210,16 +4212,19 @@
             } else {
                 alertContainer.classList.add('alert-warning');
                 alertContainer.innerHTML = `<i class="fa-solid fa-triangle-exclamation fs-4 text-warning"></i><div>Cảnh báo: Ngày nhận phòng là ${formatCivilDate(checkinDate)} (không phải hôm nay).</div>`;
-                btnAction.style.display = 'none';
             }
+        } else if (booking.status === 'cancelled' || booking.status === 'rejected') {
+            alertContainer.classList.add('alert-danger');
+            alertContainer.innerHTML = `<i class="fa-solid fa-ban fs-4 text-danger"></i><div><strong>Đơn đặt phòng này đã bị hủy</strong> · Không thể làm thủ tục nhận phòng.</div>`;
+        } else if (booking.status === 'pending') {
+            alertContainer.classList.add('alert-warning');
+            alertContainer.innerHTML = `<i class="fa-solid fa-hourglass-half fs-4 text-warning"></i><div>Đơn đặt phòng đang chờ thanh toán tiền cọc · Chưa đủ điều kiện nhận phòng.</div>`;
         } else if (booking.status === 'checked_in') {
             alertContainer.classList.add('alert-success');
             alertContainer.innerHTML = `<i class="fa-solid fa-circle-check fs-4 text-success"></i><div>Đơn đặt phòng này đã được nhận phòng trước đó.</div>`;
-            btnAction.style.display = 'none';
         } else if (booking.status === 'completed' || booking.status === 'checked_out') {
             alertContainer.classList.add('alert-secondary');
             alertContainer.innerHTML = `<i class="fa-solid fa-circle-minus fs-4 text-secondary"></i><div>Đơn đặt phòng này đã hoàn tất thanh toán và trả phòng.</div>`;
-            btnAction.style.display = 'none';
         }
         
         const resultModal = new bootstrap.Modal(document.getElementById('qrResultModal'));

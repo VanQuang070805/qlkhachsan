@@ -837,6 +837,13 @@ class ReceptionController extends Controller
                 return response()->json(['success' => false, 'message' => 'Không tìm thấy thông tin đơn đặt phòng #' . $bookingId], 404);
             }
 
+            if ($token !== null && in_array((string) $booking->status, ['cancelled', 'rejected'], true)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Mã QR không còn hiệu lực do đơn đặt phòng #' . $booking->id . ' đã bị hủy.',
+                ], 400);
+            }
+
             $rooms = DB::select("
                 SELECT r.id, r.room_number, r.status as room_status, rt.type_name
                 FROM booking_rooms br
