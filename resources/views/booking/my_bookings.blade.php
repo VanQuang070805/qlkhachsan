@@ -236,12 +236,6 @@
                                     <span><i class="bi bi-calendar3" aria-hidden="true"></i> {{ $checkInFormatted }} - {{ $checkOutFormatted }} ({{ $nights }} đêm)</span>
                                     <span><i class="bi bi-people" aria-hidden="true"></i> {{ $booking->adult_count }} người lớn{{ $booking->child_count > 0 ? ', '.$booking->child_count.' trẻ em' : '' }}</span>
                                 </div>
-                                @if($canExtend && ! $isExtensionAllowed && $extensionBlockReason)
-                                    <div class="booking-extension-notice" role="status">
-                                        <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
-                                        <span>{{ $extensionBlockReason }}</span>
-                                    </div>
-                                @endif
                             </div>
 
                             {{-- Giá & Hành động --}}
@@ -1192,24 +1186,6 @@ button.booking-action-btn--blocked {
 button.booking-action-btn--blocked:hover {
     background: #ffedd5 !important;
     color: #7c2d12 !important;
-}
-.booking-extension-notice {
-    margin-top: 8px;
-    padding: 8px 12px;
-    border-radius: 12px;
-    background: #fff7ed;
-    border: 1px solid #fed7aa;
-    color: #9a3412;
-    font-size: 12.5px;
-    line-height: 1.45;
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-}
-.booking-extension-notice i {
-    flex-shrink: 0;
-    margin-top: 2px;
-    color: #c2410c;
 }
 .extension-alert-box {
     display: flex;

@@ -1186,7 +1186,6 @@
                         <i class="bi bi-calendar-plus" id="btn-action-extend-icon"></i>
                         <span id="btn-action-extend-label">Gia hạn lưu trú</span>
                     </button>
-                    <div id="staff-extend-block-hint" class="d-none p-2 rounded-3 small" style="background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; line-height: 1.45;"></div>
                 @endif
             </div>
         </div>
@@ -2728,14 +2727,12 @@
         const btnCleaningRequestDone = document.getElementById('btn-action-cleaning-request-done');
         const btnMaintenanceStart = document.getElementById('btn-action-maintenance-start');
         const btnFaceId = document.getElementById('btn-action-face-id');
-        const extendBlockHint = document.getElementById('staff-extend-block-hint');
         const extendIcon = document.getElementById('btn-action-extend-icon');
         const extendLabel = document.getElementById('btn-action-extend-label');
 
         if (btnAvailable) { btnAvailable.style.display = 'none'; btnAvailable.disabled = false; }
         if (btnOccupied) { btnOccupied.style.display = 'none'; btnOccupied.disabled = false; }
         if (btnExtend) { btnExtend.style.display = 'none'; btnExtend.disabled = false; }
-        if (extendBlockHint) { extendBlockHint.classList.add('d-none'); extendBlockHint.textContent = ''; }
         if (extendIcon) extendIcon.className = 'bi bi-calendar-plus';
         if (extendLabel) extendLabel.textContent = 'Gia hạn lưu trú';
         if (btnCleaningDone) { btnCleaningDone.style.display = 'none'; btnCleaningDone.disabled = false; }
@@ -2764,10 +2761,6 @@
                 const isBlocked = hasActiveBooking && selectedRoomData.extension_can_extend === false;
                 if (extendIcon) extendIcon.className = isBlocked ? 'bi bi-lock-fill' : 'bi bi-calendar-plus';
                 if (extendLabel) extendLabel.textContent = isBlocked ? 'Không thể gia hạn' : 'Gia hạn lưu trú';
-                if (extendBlockHint && isBlocked && selectedRoomData.extension_block_reason) {
-                    extendBlockHint.textContent = selectedRoomData.extension_block_reason;
-                    extendBlockHint.classList.remove('d-none');
-                }
             }
             if (btnCleaningRequestDone && selectedRoomData?.needs_cleaning) {
                 btnCleaningRequestDone.style.display = 'block';
