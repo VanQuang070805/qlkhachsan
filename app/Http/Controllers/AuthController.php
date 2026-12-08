@@ -96,30 +96,61 @@ class AuthController extends Controller
 
     public function account()
     {
-        return view('auth.account', ['user' => auth()->user()]);
+        $user = auth()->user();
+        $stayedCount = (int) $user->bookings()
+            ->whereIn('status', ['checked_in', 'completed'])
+            ->count();
+
+        return view('auth.account', [
+            'user' => $user,
+            'stayedCount' => $stayedCount,
+        ]);
     }
 
     public function updateAccount(Request $request)
     {
         $user = auth()->user();
-        $request->merge(['email' => mb_strtolower(trim((string) $request->email))]);
+        $request->merge([
+            'fullname' => preg_replace('/\s+/u', ' ', trim((string) $request->input('fullname', ''))),
+            'email' => mb_strtolower(trim((string) $request->input('email', $user->email))),
+            'phone' => trim((string) $request->input('phone', '')),
+        ]);
         $validated = $request->validate([
             'fullname' => 'required|string|min:2|max:200',
             'email' => ['required', 'email', 'max:200', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['required', 'regex:/^0[0-9]{9}$/'],
         ], [
             'fullname.required' => 'Vui lòng nhập họ và tên.',
+            'fullname.min' => 'Họ và tên cần có ít nhất 2 ký tự.',
+            'fullname.max' => 'Họ và tên không được vượt quá 200 ký tự.',
             'email.required' => 'Vui lòng nhập email.',
             'email.email' => 'Email chưa đúng định dạng.',
             'email.unique' => 'Email này đã được sử dụng.',
+            'phone.required' => 'Vui lòng nhập số điện thoại.',
             'phone.regex' => 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.',
         ]);
 
-        if ($validated['email'] !== mb_strtolower($user->email)) {
+        if ($validated['email'] !== mb_strtolower((string) $user->email)) {
             return back()->withInput()->withErrors(['email' => 'Đổi email cần xác minh lại. Chức năng này hiện chưa được bật.']);
         }
 
-        $user->update($validated);
+        $user->update([
+            'fullname' => $validated['fullname'],
+            'phone' => $validated['phone'],
+        ]);
+
+        $syncedCustomer = [
+            'id'       => $user->id,
+            'fullname' => $user->fullname,
+            'email'    => $user->email,
+            'phone'    => $user->phone,
+            'role'     => $user->role,
+            'verified' => $user->verified,
+        ];
+        session([
+            'customer_user' => $syncedCustomer,
+            'user'          => $syncedCustomer,
+        ]);
 
         return back()->with('success', 'Thông tin cá nhân đã được cập nhật.');
     }

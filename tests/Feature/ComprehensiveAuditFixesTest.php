@@ -1277,4 +1277,97 @@ class ComprehensiveAuditFixesTest extends TestCase
 
         $this->travelBack();
     }
+
+    public function test_customer_account_profile_counts_only_actual_stays_syncs_session_and_locks_email_readonly(): void
+    {
+        $customer = User::create([
+            'username' => 'profile_audit_user',
+            'fullname' => 'Nguyen Van Cu',
+            'email' => 'profile-audit@example.test',
+            'phone' => '0911222333',
+            'password' => Hash::make('Password123!'),
+            'role' => 'customer',
+            'verified' => true,
+        ]);
+
+        $type = RoomType::create([
+            'type_name' => 'Profile Audit Suite',
+            'price' => 1000000,
+            'max_adults' => 2,
+            'max_children' => 1,
+            'max_guests' => 3,
+        ]);
+        $room = Room::create([
+            'room_number' => 'PA101',
+            'room_type_id' => $type->id,
+            'floor' => 1,
+            'status' => Room::STATUS_AVAILABLE,
+        ]);
+
+        // Create 6 total bookings: 1 completed, 1 checked_in, 2 cancelled, 1 pending, 1 confirmed.
+        foreach (['completed', 'checked_in', 'cancelled', 'cancelled', 'pending', 'confirmed'] as $idx => $status) {
+            $booking = Booking::create([
+                'user_id' => $customer->id,
+                'customer_name' => $customer->fullname,
+                'customer_email' => $customer->email,
+                'customer_phone' => $customer->phone,
+                'check_in' => now()->addDays($idx * 2 + 1)->toDateString(),
+                'check_out' => now()->addDays($idx * 2 + 2)->toDateString(),
+                'adult_count' => 1,
+                'child_count' => 0,
+                'total_price' => 1000000,
+                'payment_status' => $status === 'pending' ? 'unpaid' : 'paid',
+                'status' => $status,
+            ]);
+            $booking->rooms()->attach($room->id);
+        }
+
+        $custSession = [
+            'customer_user_id' => $customer->id,
+            'customer_user' => [
+                'id' => $customer->id,
+                'fullname' => $customer->fullname,
+                'email' => $customer->email,
+                'phone' => $customer->phone,
+                'role' => 'customer',
+                'verified' => true,
+            ],
+        ];
+
+        $this->withSession($custSession)->actingAs($customer)
+            ->get(route('account.show'))
+            ->assertOk()
+            ->assertViewHas('stayedCount', 2)
+            ->assertSee('2 kỳ nghỉ')
+            ->assertDontSee('6 kỳ nghỉ')
+            ->assertSee('readonly aria-readonly="true"', false)
+            ->assertSee('Email đăng nhập được cố định để bảo vệ xác thực tài khoản.');
+
+        // Updating profile normalizes whitespace and immediately syncs session('customer_user') & session('user').
+        $this->withSession($custSession)->actingAs($customer)
+            ->patch(route('account.update'), [
+                'fullname' => '  Nguyen   Van   Moi  ',
+                'email' => $customer->email,
+                'phone' => ' 0988777666 ',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $customer->refresh();
+        $this->assertSame('Nguyen Van Moi', $customer->fullname);
+        $this->assertSame('0988777666', $customer->phone);
+        $this->assertSame('Nguyen Van Moi', session('customer_user.fullname'));
+        $this->assertSame('0988777666', session('customer_user.phone'));
+        $this->assertSame('Nguyen Van Moi', session('user.fullname'));
+
+        // Backend still rejects forged email change attempts.
+        $this->withSession($custSession)->actingAs($customer)
+            ->patch(route('account.update'), [
+                'fullname' => 'Nguyen Van Moi',
+                'email' => 'changed-email@example.test',
+                'phone' => '0988777666',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('email');
+    }
 }
