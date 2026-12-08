@@ -52,7 +52,7 @@ class StayExtensionService
                 : ($convertToNight ? $nextDay : $checkoutDate);
             $requiresOvernight = $mode === 'days' || $convertToNight;
             $conflictEnd = $requiresOvernight
-                ? Carbon::parse($newCheckout, 'Asia/Ho_Chi_Minh')->addDay()->toDateString()
+                ? $newCheckout
                 : $nextDay;
 
             $reserved = Booking::reservedRoomIds($checkoutDate, $conflictEnd, $booking->id);

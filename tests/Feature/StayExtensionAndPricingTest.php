@@ -146,24 +146,42 @@ class StayExtensionAndPricingTest extends TestCase
         ]);
     }
 
-    public function test_daily_extension_is_blocked_if_room_is_booked_on_the_new_checkout_day(): void
+    public function test_daily_extension_allows_up_to_next_booking_checkin_day_and_blocks_overlap(): void
     {
         [$customer, $booking, $room] = $this->bookingWithRoom('checked_in', 600000);
-        $newCheckout = $booking->check_out->copy()->addDay();
+        $nextBookingCheckIn = $booking->check_out->copy()->addDay();
         $following = $this->booking(
             $this->customer('next-day-guest@example.com'),
             'confirmed',
-            $newCheckout->toDateString(),
-            $newCheckout->copy()->addDay()->toDateString(),
+            $nextBookingCheckIn->toDateString(),
+            $nextBookingCheckIn->copy()->addDay()->toDateString(),
             600000
         );
         $following->rooms()->attach($room->id);
 
+        // Extending +2 days overlaps the following reservation (day+1 -> day+2) and MUST be blocked.
+        $this->asCustomer($customer)->post(route('booking.extend', $booking), [
+            'booking_id' => $booking->id, 'mode' => 'days', 'amount' => 2,
+        ])->assertRedirect()->assertSessionHasErrors('amount');
+        $this->assertSame(1200000.0, (float) $booking->fresh()->total_price);
+
+        // Extending +1 day (checkout before 12:00 on nextBookingCheckIn, before 14:00 check-in) MUST succeed.
+        $this->asCustomer($customer)->post(route('booking.extend', $booking), [
+            'booking_id' => $booking->id, 'mode' => 'days', 'amount' => 1,
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $booking->refresh();
+        $this->assertSame($nextBookingCheckIn->toDateString(), $booking->check_out->toDateString());
+        $this->assertSame(1800000.0, (float) $booking->total_price);
+
+        // Once extended up to nextBookingCheckIn, any further hourly or daily extension collides with the following reservation and MUST be blocked.
+        $this->asCustomer($customer)->post(route('booking.extend', $booking), [
+            'booking_id' => $booking->id, 'mode' => 'hours', 'amount' => 1,
+        ])->assertRedirect()->assertSessionHasErrors('amount');
+
         $this->asCustomer($customer)->post(route('booking.extend', $booking), [
             'booking_id' => $booking->id, 'mode' => 'days', 'amount' => 1,
         ])->assertRedirect()->assertSessionHasErrors('amount');
-
-        $this->assertSame(1200000.0, (float) $booking->fresh()->total_price);
     }
 
     public function test_no_show_is_cancelled_at_the_end_of_the_checkin_window(): void
