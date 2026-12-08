@@ -1113,7 +1113,8 @@ class SecurityFlowsTest extends TestCase
 
         $this->asCustomer($customer)->get(route('booking.mine', ['status' => 'completed']))
             ->assertOk()
-            ->assertSee('Đã đánh giá (5★)')
+            ->assertSee('Đã đánh giá')
+            ->assertDontSee('Đã đánh giá (5★)')
             ->assertDontSee('Đánh giá kỳ nghỉ');
 
         $secondStay = $this->bookingFor($customer);

@@ -10,7 +10,7 @@
     $upcomingCount = (int) ($bookingCounts->upcoming_count ?? 0);
     $completedCount = (int) ($bookingCounts->completed_count ?? 0);
     $cancelledCount = (int) ($bookingCounts->cancelled_count ?? 0);
-    $totalNights = $bookings->sum(fn($b) => \Carbon\Carbon::parse($b->check_in)->diffInDays($b->check_out));
+    $totalNights = (int) ($totalStayedNights ?? 0);
     $selectedRoomTypeId = isset($roomTypeId) ? (int) $roomTypeId : 0;
     $availableRoomTypes = $roomTypes ?? collect();
     $hasActiveFilters = ($q !== '' || $selectedRoomTypeId > 0 || $status !== 'all');
@@ -330,6 +330,7 @@
                                                 data-extend-limit-note="{{ $extensionLimitNote ?? '' }}"
                                                 data-extend-max-days="{{ $extensionMaxDays }}"
                                                 data-extend-max-hours="{{ $extensionMaxHours }}"
+                                                data-extend-pricing="{{ json_encode($extEligibility['pricing'] ?? null, JSON_UNESCAPED_UNICODE) }}"
                                                 data-auto-open="{{ $extensionHasError ? 'true' : 'false' }}"
                                                 @if(! $isExtensionAllowed && $extensionBlockReason) title="{{ $extensionBlockReason }}" @endif
                                             >
@@ -367,7 +368,7 @@
                                                     title="Bạn đã gửi đánh giá cho kỳ nghỉ #{{ $booking->id }}"
                                                 >
                                                     <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
-                                                    <span>Đã đánh giá{{ $roomReviewSuffix }} ({{ (int) $submittedReview->rating }}★)</span>
+                                                    <span>Đã đánh giá{{ $roomReviewSuffix }}</span>
                                                 </span>
                                             @else
                                                 <a href="{{ route('reviews.create', ['booking_id' => $booking->id, 'room_type_id' => $reviewRoom->room_type_id]) }}" class="booking-action-btn booking-action-btn--primary">
@@ -524,6 +525,37 @@
                     <label for="extensionAmount" class="form-label fw-semibold" id="extensionAmountLabel">Số giờ gia hạn</label>
                     <input class="form-control" type="number" id="extensionAmount" name="amount" min="1" max="12" step="1" value="{{ old('amount', 1) }}" required inputmode="numeric" aria-describedby="extensionHelp extensionError">
                     <div class="form-text mt-2" id="extensionHelp">Tính 10% giá đêm/giờ đến 18:00; vượt mốc này hệ thống tính thành một đêm.</div>
+
+                    <div class="extension-price-summary mt-3" id="extensionPriceSummary" hidden>
+                        <div class="extension-price-row">
+                            <span>Hạn trả phòng mới</span>
+                            <strong id="extensionPreviewCheckout">--</strong>
+                        </div>
+                        <div class="extension-price-convert" id="extensionPreviewConvertNote" hidden>
+                            <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+                            <span>Gia hạn vượt mốc 18:00 nên hệ thống tự động tính thành 1 đêm lưu trú.</span>
+                        </div>
+                        <div class="extension-price-row">
+                            <span id="extensionPreviewUnitLabel">Đơn giá gia hạn</span>
+                            <span id="extensionPreviewUnitValue" class="fw-medium">--</span>
+                        </div>
+                        <div class="extension-price-row">
+                            <span>Chi phí gia hạn thêm</span>
+                            <strong id="extensionPreviewAdded" style="color: #047857;">+0 đ</strong>
+                        </div>
+                        <div class="extension-price-row">
+                            <span>Tổng giá trị đơn sau gia hạn</span>
+                            <strong id="extensionPreviewNewTotal">0 đ</strong>
+                        </div>
+                        <div class="extension-price-row" id="extensionPreviewPaidRow">
+                            <span>Đã thanh toán trước</span>
+                            <span id="extensionPreviewPaid" class="text-secondary">0 đ</span>
+                        </div>
+                        <div class="extension-price-row extension-price-row--payable">
+                            <span>Tổng tiền còn phải thanh toán</span>
+                            <strong id="extensionPreviewPayable">0 đ</strong>
+                        </div>
+                    </div>
                 </div>
                 @if((int) old('booking_id') > 0 && $errors->hasAny(['mode', 'amount']))
                     <div class="small text-danger mt-2" id="extensionError" role="alert">{{ $errors->first('mode') ?: $errors->first('amount') }}</div>
@@ -1186,8 +1218,61 @@ button.booking-action-btn--blocked:hover {
 }
 .extension-alert-box[hidden],
 #extensionControlsWrap[hidden],
-#extensionSubmitBtn[hidden] {
+#extensionSubmitBtn[hidden],
+#extensionPriceSummary[hidden],
+#extensionPreviewConvertNote[hidden],
+#extensionPreviewPaidRow[hidden] {
     display: none !important;
+}
+.extension-price-summary {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13px;
+}
+.extension-price-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+}
+.extension-price-row strong {
+    color: #0f172a;
+    font-weight: 600;
+}
+.extension-price-row--payable {
+    margin-top: 2px;
+    padding-top: 9px;
+    border-top: 1px dashed #cbd5e1;
+    color: #0f172a;
+    font-weight: 600;
+    font-size: 13.5px;
+}
+.extension-price-row--payable strong {
+    font-size: 15.5px;
+    color: #181715;
+}
+.extension-price-convert {
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    border-radius: 10px;
+    padding: 7px 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+}
+.extension-price-convert i {
+    flex-shrink: 0;
+    margin-top: 2px;
 }
 .booking-action-btn--reviewed,
 span.booking-action-btn--reviewed {
@@ -1576,6 +1661,88 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
+let activeExtensionPricing = null;
+
+function formatExtensionVnd(value) {
+    const num = Math.max(0, Math.round(Number(value) || 0));
+    return num.toLocaleString('vi-VN') + ' đ';
+}
+
+function updateStayExtensionPricingPreview() {
+    const summaryEl = document.getElementById('extensionPriceSummary');
+    if (!summaryEl) return;
+    if (!activeExtensionPricing) {
+        summaryEl.hidden = true;
+        return;
+    }
+
+    const mode = document.getElementById('extensionMode')?.value || 'hours';
+    const amountEl = document.getElementById('extensionAmount');
+    const rawAmount = parseInt(amountEl?.value || '', 10);
+    const maxAmount = Math.max(1, parseInt(amountEl?.max || (mode === 'hours' ? '12' : '30'), 10) || 1);
+    const isValidAmount = Number.isInteger(rawAmount) && rawAmount >= 1 && rawAmount <= maxAmount;
+
+    const checkoutEl = document.getElementById('extensionPreviewCheckout');
+    const convertNoteEl = document.getElementById('extensionPreviewConvertNote');
+    const unitLabelEl = document.getElementById('extensionPreviewUnitLabel');
+    const unitValueEl = document.getElementById('extensionPreviewUnitValue');
+    const addedEl = document.getElementById('extensionPreviewAdded');
+    const newTotalEl = document.getElementById('extensionPreviewNewTotal');
+    const paidRowEl = document.getElementById('extensionPreviewPaidRow');
+    const paidEl = document.getElementById('extensionPreviewPaid');
+    const payableEl = document.getElementById('extensionPreviewPayable');
+
+    summaryEl.hidden = false;
+
+    const optionsMap = mode === 'hours' ? activeExtensionPricing.hourly : activeExtensionPricing.daily;
+    const entry = isValidAmount && optionsMap ? optionsMap[String(rawAmount)] : null;
+    const currentTotal = Number(activeExtensionPricing.current_total_price || 0);
+    const paidAmount = Number(activeExtensionPricing.paid_amount || 0);
+    const lateFee = Number(activeExtensionPricing.late_checkout_fee || 0);
+
+    if (paidRowEl && paidEl) {
+        paidRowEl.hidden = paidAmount <= 0;
+        paidEl.textContent = formatExtensionVnd(paidAmount);
+    }
+
+    if (!entry) {
+        if (checkoutEl) checkoutEl.textContent = '--';
+        if (convertNoteEl) convertNoteEl.hidden = true;
+        if (unitLabelEl) unitLabelEl.textContent = mode === 'hours' ? 'Đơn giá theo giờ' : 'Thời lượng gia hạn';
+        if (unitValueEl) unitValueEl.textContent = mode === 'hours'
+            ? `${formatExtensionVnd(activeExtensionPricing.hourly_rate)}/giờ`
+            : `Tối đa ${maxAmount} ngày`;
+        if (addedEl) addedEl.textContent = '--';
+        if (newTotalEl) newTotalEl.textContent = formatExtensionVnd(currentTotal);
+        if (payableEl) payableEl.textContent = formatExtensionVnd(Math.max(0, currentTotal + lateFee - paidAmount));
+        return;
+    }
+
+    const addedAmount = Number(entry.added_amount || 0);
+    const newTotal = Math.round(currentTotal + addedAmount);
+    const payable = Math.max(0, Math.round(newTotal + lateFee - paidAmount));
+
+    if (checkoutEl) checkoutEl.textContent = entry.new_checkout || '--';
+    if (convertNoteEl) convertNoteEl.hidden = !(mode === 'hours' && entry.converts_to_night);
+    if (unitLabelEl) {
+        unitLabelEl.textContent = mode === 'hours'
+            ? (entry.converts_to_night ? 'Quy đổi lưu trú' : 'Đơn giá theo giờ')
+            : 'Thời lượng gia hạn';
+    }
+    if (unitValueEl) {
+        if (mode === 'hours') {
+            unitValueEl.textContent = entry.converts_to_night
+                ? '1 đêm (tính theo giá ngày)'
+                : `${formatExtensionVnd(activeExtensionPricing.hourly_rate)}/giờ × ${rawAmount} giờ`;
+        } else {
+            unitValueEl.textContent = `${rawAmount} đêm (theo giá lịch phòng)`;
+        }
+    }
+    if (addedEl) addedEl.textContent = '+' + formatExtensionVnd(addedAmount);
+    if (newTotalEl) newTotalEl.textContent = formatExtensionVnd(newTotal);
+    if (payableEl) payableEl.textContent = formatExtensionVnd(payable);
+}
+
 function syncStayExtensionMode() {
     const form = document.getElementById('stayExtensionForm');
     const mode = document.getElementById('extensionMode')?.value || 'hours';
@@ -1590,6 +1757,7 @@ function syncStayExtensionMode() {
         ? 'Tính 10% giá đêm/giờ đến 18:00; vượt mốc này hệ thống tính thành một đêm.'
         : `Từ 1 đến ${maxDays} ngày, tính theo giá phòng hiện tại; chỉ xác nhận khi không trùng lịch đặt tiếp theo.`;
     if (Number(amount.value) > Number(amount.max)) amount.value = '1';
+    updateStayExtensionPricingPreview();
 }
 
 document.getElementById('stayExtensionForm')?.addEventListener('submit', (e) => {
@@ -1599,12 +1767,19 @@ document.getElementById('stayExtensionForm')?.addEventListener('submit', (e) => 
 });
 
 document.getElementById('extensionMode')?.addEventListener('change', syncStayExtensionMode);
+document.getElementById('extensionAmount')?.addEventListener('input', updateStayExtensionPricingPreview);
+document.getElementById('extensionAmount')?.addEventListener('change', updateStayExtensionPricingPreview);
 document.querySelectorAll('[data-extension-open]').forEach((button) => {
     button.addEventListener('click', () => {
         const hasValidationError = button.dataset.autoOpen === 'true';
         const canExtend = button.dataset.canExtend !== 'false';
         const blockReason = button.dataset.extendReason || '';
         const limitNote = button.dataset.extendLimitNote || '';
+        try {
+            activeExtensionPricing = button.dataset.extendPricing ? JSON.parse(button.dataset.extendPricing) : null;
+        } catch (err) {
+            activeExtensionPricing = null;
+        }
         const form = document.getElementById('stayExtensionForm');
         const modeEl = document.getElementById('extensionMode');
         const amountEl = document.getElementById('extensionAmount');

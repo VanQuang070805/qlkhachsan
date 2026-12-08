@@ -103,6 +103,7 @@ class StayExtensionService
                 'reason' => null,
                 'limit_note' => "Phòng đã có lịch đặt kế tiếp từ ngày {$formattedNext}, chỉ hỗ trợ gia hạn theo ngày tối đa {$maxDays} ngày (trả phòng trước 12:00 ngày {$formattedNext}).",
                 'next_booking_check_in' => $earliestNextCheckIn,
+                'pricing' => $this->buildPricingPreview($booking, $rooms, $checkoutDate, $checkoutNoon, $currentDue, $maxDays, 12),
             ];
         }
 
@@ -113,6 +114,81 @@ class StayExtensionService
             'reason' => null,
             'limit_note' => null,
             'next_booking_check_in' => null,
+            'pricing' => $this->buildPricingPreview($booking, $rooms, $checkoutDate, $checkoutNoon, $currentDue, 30, 12),
+        ];
+    }
+
+    /**
+     * Tính trước bảng giá gia hạn chính xác (khớp 100% logic cộng giá cuối tuần/ngày lễ và quy đổi mốc 18:00).
+     */
+    private function buildPricingPreview(
+        Booking $booking,
+        $rooms,
+        string $checkoutDate,
+        Carbon $checkoutNoon,
+        Carbon $currentDue,
+        int $maxDays,
+        int $maxHours
+    ): array {
+        $rooms->loadMissing('roomType');
+
+        $hourlyRate = round($rooms->sum(fn (Room $room) => (float) ($room->roomType?->price ?? 0) * 0.1), 2);
+        $previousHourlyCharge = round($booking->currentHourlyExtensionCharge(), 2);
+        $currentTotalPrice = round((float) $booking->total_price, 2);
+        $paidAmount = round($booking->successfulPaymentAmount(), 2);
+        $lateCheckoutFee = round((float) ($booking->late_checkout_fee ?? 0), 2);
+        $nextDay = $checkoutNoon->copy()->addDay()->toDateString();
+        $checkout18h = $checkoutNoon->copy()->setTime(18, 0);
+
+        $dailyOptions = [];
+        for ($day = 1; $day <= $maxDays; $day++) {
+            $targetCheckout = Carbon::parse($checkoutDate)->addDays($day);
+            $nightPrice = round($rooms->sum(fn (Room $room) => PriceSetting::calculateTotalPrice(
+                (float) ($room->roomType?->price ?? 0),
+                $checkoutDate,
+                $targetCheckout->toDateString()
+            )), 2);
+
+            $dailyOptions[(string) $day] = [
+                'added_amount' => max(0, round($nightPrice - $previousHourlyCharge, 2)),
+                'new_checkout' => '12:00 '.$targetCheckout->format('d/m/Y'),
+            ];
+        }
+
+        $oneNightAdded = $dailyOptions['1']['added_amount'] ?? max(0, round(
+            $rooms->sum(fn (Room $room) => PriceSetting::calculateTotalPrice(
+                (float) ($room->roomType?->price ?? 0),
+                $checkoutDate,
+                $nextDay
+            )) - $previousHourlyCharge,
+            2
+        ));
+
+        $hourlyOptions = [];
+        for ($hour = 1; $hour <= $maxHours; $hour++) {
+            $candidateDue = $currentDue->copy()->addHours($hour);
+            $convertsToNight = $candidateDue->gt($checkout18h);
+            $addedAmount = $convertsToNight
+                ? $oneNightAdded
+                : round($hourlyRate * $hour, 2);
+
+            $hourlyOptions[(string) $hour] = [
+                'added_amount' => $addedAmount,
+                'converts_to_night' => $convertsToNight,
+                'new_checkout' => $convertsToNight
+                    ? '12:00 '.Carbon::parse($nextDay)->format('d/m/Y')
+                    : $candidateDue->format('H:i d/m/Y'),
+            ];
+        }
+
+        return [
+            'hourly_rate' => $hourlyRate,
+            'previous_hourly_charge' => $previousHourlyCharge,
+            'current_total_price' => $currentTotalPrice,
+            'paid_amount' => $paidAmount,
+            'late_checkout_fee' => $lateCheckoutFee,
+            'hourly' => $hourlyOptions,
+            'daily' => $dailyOptions,
         ];
     }
 

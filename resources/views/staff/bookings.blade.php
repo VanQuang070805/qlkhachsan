@@ -1440,8 +1440,29 @@
                     </div>
                     <div class="mb-3">
                         <label for="extend-amount" class="form-label fw-semibold" id="extend-amount-label" style="color: #334155; font-size: 0.85rem;">Số giờ gia hạn</label>
-                        <input type="number" id="extend-amount" class="form-control" inputmode="numeric" step="1" min="1" max="12" value="1" required style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
+                        <input type="number" id="extend-amount" class="form-control" inputmode="numeric" step="1" min="1" max="12" value="1" required oninput="updateStaffExtendPricingPreview()" onchange="updateStaffExtendPricingPreview()" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
                         <div class="form-text" id="extend-help" style="color: #64748b; font-size: 0.8rem;">Tính 10% giá đêm/giờ đến 18:00; vượt mốc này hệ thống tính thành một đêm.</div>
+                    </div>
+                    <div id="extend-price-summary" class="p-3 mb-3 d-none" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; font-size: 0.84rem;">
+                        <div class="d-flex justify-content-between gap-2 mb-1 text-secondary">
+                            <span>Hạn trả phòng mới</span>
+                            <strong id="staff-extend-preview-checkout" style="color: #0f172a;">--</strong>
+                        </div>
+                        <div id="staff-extend-convert-note" class="d-none p-2 my-2 rounded small" style="background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;">
+                            Vượt mốc 18:00, hệ thống tự động tính thành 1 đêm lưu trú.
+                        </div>
+                        <div class="d-flex justify-content-between gap-2 mb-1 text-secondary">
+                            <span>Chi phí gia hạn thêm</span>
+                            <strong id="staff-extend-preview-added" style="color: #047857;">+0 đ</strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-2 mb-1 text-secondary">
+                            <span>Tổng giá trị đơn sau gia hạn</span>
+                            <strong id="staff-extend-preview-total" style="color: #0f172a;">0 đ</strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-2 pt-2 mt-2" style="border-top: 1px dashed #cbd5e1; color: #0f172a; font-weight: 600;">
+                            <span>Tổng tiền còn phải thu</span>
+                            <strong id="staff-extend-preview-payable" style="font-size: 0.96rem;">0 đ</strong>
+                        </div>
                     </div>
                     <div id="extend-default-info" class="p-3 rounded d-flex align-items-center gap-2" style="background: #f0f9ff; border: 1px solid #e0f2fe; color: #0369a1; font-size: 0.84rem; border-radius: 10px;">
                         <i class="fa-solid fa-circle-info flex-shrink-0"></i>
@@ -2918,6 +2939,55 @@
         modal.show();
     }
 
+    function formatStaffVnd(value) {
+        return Math.max(0, Math.round(Number(value) || 0)).toLocaleString('vi-VN') + ' đ';
+    }
+
+    function updateStaffExtendPricingPreview() {
+        const box = document.getElementById('extend-price-summary');
+        if (!box) return;
+        const pricing = selectedRoomData?.extension_pricing || null;
+        if (!pricing || selectedRoomData?.extension_can_extend === false) {
+            box.classList.add('d-none');
+            return;
+        }
+
+        const mode = document.getElementById('extend-mode')?.value || 'hours';
+        const amountEl = document.getElementById('extend-amount');
+        const rawAmount = parseInt(amountEl?.value || '', 10);
+        const max = Math.max(1, parseInt(amountEl?.max || (mode === 'hours' ? '12' : '30'), 10) || 1);
+        const options = mode === 'hours' ? pricing.hourly : pricing.daily;
+        const entry = Number.isInteger(rawAmount) && rawAmount >= 1 && rawAmount <= max && options
+            ? options[String(rawAmount)]
+            : null;
+
+        const currentTotal = Number(pricing.current_total_price || 0);
+        const paidAmount = Number(pricing.paid_amount || 0);
+        const lateFee = Number(pricing.late_checkout_fee || 0);
+        const convertNote = document.getElementById('staff-extend-convert-note');
+
+        box.classList.remove('d-none');
+        if (!entry) {
+            document.getElementById('staff-extend-preview-checkout').textContent = '--';
+            document.getElementById('staff-extend-preview-added').textContent = '--';
+            document.getElementById('staff-extend-preview-total').textContent = formatStaffVnd(currentTotal);
+            document.getElementById('staff-extend-preview-payable').textContent = formatStaffVnd(Math.max(0, currentTotal + lateFee - paidAmount));
+            if (convertNote) convertNote.classList.add('d-none');
+            return;
+        }
+
+        const added = Number(entry.added_amount || 0);
+        const newTotal = Math.round(currentTotal + added);
+        const payable = Math.max(0, Math.round(newTotal + lateFee - paidAmount));
+        document.getElementById('staff-extend-preview-checkout').textContent = entry.new_checkout || '--';
+        document.getElementById('staff-extend-preview-added').textContent = '+' + formatStaffVnd(added);
+        document.getElementById('staff-extend-preview-total').textContent = formatStaffVnd(newTotal);
+        document.getElementById('staff-extend-preview-payable').textContent = formatStaffVnd(payable);
+        if (convertNote) {
+            convertNote.classList.toggle('d-none', !(mode === 'hours' && entry.converts_to_night));
+        }
+    }
+
     function syncExtendMode() {
         const mode = document.getElementById('extend-mode').value;
         const amount = document.getElementById('extend-amount');
@@ -2931,6 +3001,7 @@
         if (Number(amount.value) > Number(amount.max)) {
             amount.value = 1;
         }
+        updateStaffExtendPricingPreview();
     }
 
     function submitExtendStay() {

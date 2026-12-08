@@ -252,6 +252,62 @@ class StayExtensionAndPricingTest extends TestCase
         $this->assertSame(1, $staffEligibility['max_days']);
     }
 
+    public function test_extension_modal_exposes_exact_pricing_preview_and_history_nights_exclude_cancelled_and_pending(): void
+    {
+        [$customer, $checkedInBooking, $room] = $this->bookingWithRoom('checked_in', 600000);
+        // checkedInBooking is 2 nights (checked_in) -> counts toward stayed nights.
+        $checkedInBooking->update(['deposit_amount' => 600000]);
+
+        // Completed booking of 3 nights -> counts toward stayed nights (total = 2 + 3 = 5).
+        $completed = $this->booking(
+            $customer,
+            'completed',
+            now('Asia/Ho_Chi_Minh')->subDays(6)->toDateString(),
+            now('Asia/Ho_Chi_Minh')->subDays(3)->toDateString(),
+            1800000
+        );
+        $completed->rooms()->attach($room->id);
+
+        // Cancelled booking of 4 nights -> MUST NOT count toward stayed nights.
+        $cancelled = $this->booking(
+            $customer,
+            'cancelled',
+            now('Asia/Ho_Chi_Minh')->addDays(5)->toDateString(),
+            now('Asia/Ho_Chi_Minh')->addDays(9)->toDateString(),
+            2400000
+        );
+        $cancelled->rooms()->attach($room->id);
+
+        // Future confirmed booking of 2 nights -> MUST NOT count toward stayed nights yet.
+        $upcoming = $this->booking(
+            $customer,
+            'confirmed',
+            now('Asia/Ho_Chi_Minh')->addDays(12)->toDateString(),
+            now('Asia/Ho_Chi_Minh')->addDays(14)->toDateString(),
+            1200000
+        );
+        $upcoming->rooms()->attach($room->id);
+
+        $eligibility = app(\App\Services\StayExtensionService::class)->inspectEligibility($checkedInBooking->fresh(['rooms.roomType', 'paymentLogs']), false);
+        $this->assertTrue($eligibility['can_extend']);
+        $this->assertSame(60000.0, $eligibility['pricing']['hourly_rate']);
+        $this->assertSame(120000.0, $eligibility['pricing']['hourly']['2']['added_amount']);
+        $this->assertFalse($eligibility['pricing']['hourly']['2']['converts_to_night']);
+        $this->assertTrue($eligibility['pricing']['hourly']['7']['converts_to_night']);
+        $this->assertSame(600000.0, $eligibility['pricing']['daily']['1']['added_amount']);
+        $this->assertSame(1200000.0, $eligibility['pricing']['current_total_price']);
+        $this->assertSame(600000.0, $eligibility['pricing']['paid_amount']);
+
+        $this->asCustomer($customer)->get(route('booking.mine'))
+            ->assertOk()
+            ->assertViewHas('totalStayedNights', 5)
+            ->assertSee('<strong>5</strong> đêm lưu trú', false)
+            ->assertSee('id="extensionPriceSummary"', false)
+            ->assertSee('Chi phí gia hạn thêm')
+            ->assertSee('Tổng tiền còn phải thanh toán')
+            ->assertSee('data-extend-pricing=', false);
+    }
+
     public function test_no_show_is_cancelled_at_the_end_of_the_checkin_window(): void
     {
         $this->travelTo(Carbon::parse('2026-10-04 17:59:00', 'Asia/Ho_Chi_Minh'));

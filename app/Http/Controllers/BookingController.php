@@ -319,6 +319,12 @@ class BookingController extends Controller
                 ['pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'rejected']
             )->first();
 
+        $totalStayedNights = (int) Booking::where('user_id', Auth::id())
+            ->tap($applySearchAndTypeFilter)
+            ->whereIn('status', ['checked_in', 'completed'])
+            ->get(['check_in', 'check_out'])
+            ->sum(fn (Booking $booking) => max(1, (int) Carbon::parse($booking->check_in)->diffInDays(Carbon::parse($booking->check_out))));
+
         $roomTypes = \App\Models\RoomType::orderBy('price')->get(['id', 'type_name']);
 
         $tokens = app(\App\Services\CheckInTokenService::class);
@@ -338,6 +344,7 @@ class BookingController extends Controller
         return view('booking.my_bookings', compact(
             'bookings',
             'bookingCounts',
+            'totalStayedNights',
             'checkinTokens',
             'extensionEligibilities',
             'status',

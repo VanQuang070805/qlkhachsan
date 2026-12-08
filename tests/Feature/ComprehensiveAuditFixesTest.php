@@ -436,11 +436,12 @@ class ComprehensiveAuditFixesTest extends TestCase
 
         $this->assertSame(1, \App\Models\Review::where('booking_id', $completedBooking->id)->count());
 
-        // Booking history shows "Đã đánh giá (5★)" instead of review CTA.
+        // Booking history shows "Đã đánh giá" (without star suffix) instead of review CTA.
         $this->withSession($custSession)->actingAs($customer)
             ->get(route('booking.mine', ['status' => 'completed']))
             ->assertOk()
-            ->assertSee('Đã đánh giá (5★)');
+            ->assertSee('Đã đánh giá')
+            ->assertDontSee('Đã đánh giá (5★)');
 
         // Eligible cancellation displays bank fields, validates them, and shows them to Staff on /staff/cancellations.
         $refundableBooking = Booking::create([

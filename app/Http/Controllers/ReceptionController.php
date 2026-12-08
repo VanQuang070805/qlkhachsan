@@ -300,7 +300,7 @@ class ReceptionController extends Controller
             }
 
             $stayExtensionService = app(\App\Services\StayExtensionService::class);
-            $activeBookings = Booking::with(['rooms', 'stayExtensionLogs'])
+            $activeBookings = Booking::with(['rooms.roomType', 'stayExtensionLogs', 'paymentLogs'])
                 ->whereIn('id', array_keys($activeCheckoutDates))
                 ->get();
             foreach ($activeBookings as $activeBooking) {
@@ -322,12 +322,14 @@ class ReceptionController extends Controller
                 $rArray['extension_max_hours'] = $eligibility ? (int) $eligibility['max_hours'] : 12;
                 $rArray['extension_block_reason'] = $eligibility['reason'] ?? null;
                 $rArray['extension_limit_note'] = $eligibility['limit_note'] ?? null;
+                $rArray['extension_pricing'] = $eligibility['pricing'] ?? null;
             } else {
                 $rArray['extension_can_extend'] = false;
                 $rArray['extension_max_days'] = 0;
                 $rArray['extension_max_hours'] = 0;
                 $rArray['extension_block_reason'] = null;
                 $rArray['extension_limit_note'] = null;
+                $rArray['extension_pricing'] = null;
             }
             // Lấy danh sách tiện ích
             $amenitiesSql = "
