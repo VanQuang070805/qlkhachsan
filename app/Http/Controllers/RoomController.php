@@ -68,7 +68,7 @@ class RoomController extends Controller
             ->get()
             ->map(function (RoomType $type) use ($reservedRoomIds, $checkIn, $checkOut, $nights) {
                 $type->available_count = $type->rooms->filter(fn (Room $room) =>
-                    $room->status === Room::STATUS_AVAILABLE && ! $reservedRoomIds->has((int) $room->id)
+                    $room->isBookableForCheckIn($checkIn) && ! $reservedRoomIds->has((int) $room->id)
                 )->count();
                 $type->price = round(PriceSetting::calculateTotalPrice((float) $type->price, $checkIn, $checkOut) / max($nights, 1));
 
@@ -206,11 +206,11 @@ class RoomController extends Controller
 
         if ($request->expectsJson()) {
             return response()->json([
-                'available_ids' => $allRoomsOfType->filter(fn ($item) => ! $item->is_booked && $item->status === 'available')->pluck('id')->values(),
+                'available_ids' => $allRoomsOfType->filter(fn ($item) => ! $item->is_booked && $item->isBookableForCheckIn($checkIn))->pluck('id')->values(),
                 'rooms' => $allRoomsOfType->map(fn ($item) => [
                     'id' => $item->id,
-                    'available' => ! $item->is_booked && $item->status === 'available',
-                    'status' => $item->is_booked ? 'reserved' : $item->status,
+                    'available' => ! $item->is_booked && $item->isBookableForCheckIn($checkIn),
+                    'status' => $item->is_booked ? 'reserved' : ($item->isBookableForCheckIn($checkIn) ? 'available' : $item->status),
                 ])->values(),
                 'nightly_price' => (int) round((float) $room->price),
                 'stay_total_per_room' => (int) round($totalAdjustedPrice),

@@ -71,7 +71,7 @@ class BookingController extends Controller
         $reservedRoomIds = Booking::reservedRoomIds($checkIn, $checkOut, $excludeBookingId);
         $rooms = Room::with('roomType')
             ->whereIn('id', $roomIds)
-            ->where('status', Room::STATUS_AVAILABLE)
+            ->bookableForCheckIn($checkIn)
             ->whereNotIn('id', $reservedRoomIds)
             ->get();
 
@@ -168,7 +168,7 @@ class BookingController extends Controller
             // Lấy phòng và kiểm tra còn trống (loại trừ phòng đã có booking chưa huỷ trong cùng khoảng ngày)
             $bookedRoomIds = Booking::reservedRoomIds($validated['check_in'], $validated['check_out'], $existingPending?->id);
             $rooms = $lockedRooms->filter(fn (Room $room) =>
-                $room->status === Room::STATUS_AVAILABLE && ! $bookedRoomIds->contains($room->id)
+                $room->isBookableForCheckIn($validated['check_in']) && ! $bookedRoomIds->contains($room->id)
             )->values();
 
             if ($rooms->count() !== count($validated['room_ids'])) {

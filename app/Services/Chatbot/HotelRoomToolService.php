@@ -108,7 +108,7 @@ class HotelRoomToolService
 
             $rooms = Room::query()
                 ->with('roomType:id,type_name,price,max_adults,max_children,max_guests')
-                ->where('status', 'available')
+                ->bookableForCheckIn($data['check_in'])
                 ->whereNotIn('id', $reserved)
                 ->whereHas('roomType', fn ($query) => $query->where('max_guests', '>=', (int) ceil($data['guests'] / $data['rooms'])))
                 ->orderBy('room_type_id')

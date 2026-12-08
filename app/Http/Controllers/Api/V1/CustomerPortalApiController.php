@@ -414,7 +414,7 @@ class CustomerPortalApiController extends ApiController
 
             $availableRooms = Room::query()
                 ->where('room_type_id', $roomType->id)
-                ->where('status', Room::STATUS_AVAILABLE)
+                ->bookableForCheckIn($data['check_in'])
                 ->whereNotIn('id', $reservedIds)
                 ->orderBy('id')
                 ->lockForUpdate()

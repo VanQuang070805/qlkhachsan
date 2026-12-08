@@ -1126,8 +1126,11 @@ body { background: var(--cream) !important; }
                     <div style="display:flex;flex-wrap:wrap;gap:10px">
                         <?php 
                         $displayRooms = $type['all_rooms'] ?? $type['available_rooms'] ?? [];
+                        $isFutureCheckIn = $checkIn > now('Asia/Ho_Chi_Minh')->toDateString();
                         foreach ($displayRooms as $room): 
-                            $isTaken = ($room['is_booked'] ?? false) || ($room['status'] ?? 'available') !== 'available';
+                            $roomStatus = $room['status'] ?? 'available';
+                            $statusBlocked = $isFutureCheckIn ? ($roomStatus === 'maintenance') : ($roomStatus !== 'available');
+                            $isTaken = ($room['is_booked'] ?? false) || $statusBlocked;
                         ?>
                         <button type="button" class="room-chip room-chip-btn <?= $isTaken ? 'taken' : '' ?>"
                             id="chip-<?= $room['id'] ?>"
@@ -1150,8 +1153,9 @@ body { background: var(--cream) !important; }
                         <div class="quick-book-hint"><i class="bi bi-lightning-charge me-1" style="color:var(--gold)"></i>Đặt nhanh 1 phòng:</div>
                         <div style="display:flex;flex-wrap:wrap;gap:8px">
                             <?php foreach ($displayRooms as $room): 
-                                $isTaken = $room['is_booked'] ?? false;
-                                $isTaken = $isTaken || ($room['status'] ?? 'available') !== 'available';
+                                $roomStatus = $room['status'] ?? 'available';
+                                $statusBlocked = $isFutureCheckIn ? ($roomStatus === 'maintenance') : ($roomStatus !== 'available');
+                                $isTaken = ($room['is_booked'] ?? false) || $statusBlocked;
                             ?>
                             <button type="button" class="btn-quick <?= $isTaken ? 'taken' : '' ?>"
                                     data-href="{{ route('booking.create') }}?room_id={{ $room['id'] }}&check_in={{ urlencode($checkIn) }}&check_out={{ urlencode($checkOut) }}&adults={{ $adults }}&children={{ $children }}"

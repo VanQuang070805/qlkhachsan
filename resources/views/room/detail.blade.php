@@ -8,7 +8,7 @@
     $children = (int)($children ?? 0);
     $initialNights = max(1, \Carbon\Carbon::parse($checkIn)->diffInDays($checkOut));
     $initialEstimate = (float) $room->price * $initialNights;
-    $availableRoomsCount = $allRoomsOfType->where('is_booked', false)->where('status', 'available')->count();
+    $availableRoomsCount = $allRoomsOfType->filter(fn ($item) => ! $item->is_booked && $item->isBookableForCheckIn($checkIn))->count();
     $maxCapacity = (int) $room->max_guests;
     $maxAdults = (int) $room->max_adults;
     $maxChildren = (int) $room->max_children;
@@ -125,7 +125,7 @@
             <div class="aeth-top-badges">
                 <div class="aeth-badge-urgency">
                     <i class="bi bi-door-open" aria-hidden="true"></i>
-                    <span>{{ $availableRoomsCount }} phòng còn khả dụng</span>
+                    <span id="availableRoomsCountLabel">{{ $availableRoomsCount }} phòng còn khả dụng</span>
                 </div>
                 <div class="aeth-badge-rating">
                     <i class="bi bi-star-fill" aria-hidden="true"></i>
@@ -343,17 +343,19 @@
                                     <div class="floor-rooms-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px;">
                                         @foreach($fRooms as $r)
                                         @php
-                                            $taken = $r->is_booked || $r->status !== 'available';
+                                            $isBookable = $r->isBookableForCheckIn($checkIn);
+                                            $taken = $r->is_booked || ! $isBookable;
                                         @endphp
                                         <button type="button"
                                             class="aeth-room-pill btn {{ $taken ? 'btn-light disabled' : 'btn-outline-primary' }}"
                                             data-room-id="{{ $r->id }}"
                                             data-room-number="{{ $r->room_number }}"
                                             data-floor="{{ $r->floor }}"
-                                            data-room-status="{{ $r->is_booked ? 'reserved' : $r->status }}"
+                                            data-room-status="{{ $r->is_booked ? 'reserved' : ($isBookable ? 'available' : $r->status) }}"
                                             data-is-booked="{{ $taken ? 'true' : 'false' }}"
                                             aria-pressed="false"
-                                            @if($taken) disabled aria-disabled="true" @else aria-disabled="false" onclick="toggleRoom(this)" @endif
+                                            onclick="toggleRoom(this)"
+                                            @if($taken) disabled aria-disabled="true" @else aria-disabled="false" @endif
                                             style="border-radius: 10px; padding: 7px 8px; font-weight: 600; font-size: 13px; min-height: 38px; display: flex; align-items: center; justify-content: center; width: 100%;">
                                             <span>P.{{ $r->room_number }}</span>
                                         </button>
@@ -558,6 +560,7 @@ async function refreshAvailability() {
         }
         const states = new Map((data.rooms || []).map(room => [String(room.id), room]));
         const freeByFloor = new Map();
+        let availableCount = 0;
 
         document.querySelectorAll('.aeth-room-pill').forEach(button => {
             const state = states.get(String(button.dataset.roomId));
@@ -576,10 +579,16 @@ async function refreshAvailability() {
             button.classList.toggle('btn-outline-primary', available && !selectedRooms.has(button.dataset.roomId));
             button.classList.toggle('btn-primary', available && selectedRooms.has(button.dataset.roomId));
             if (available) {
+                availableCount += 1;
                 const floor = button.dataset.floor;
                 freeByFloor.set(floor, (freeByFloor.get(floor) || 0) + 1);
             }
         });
+
+        const availCountEl = document.getElementById('availableRoomsCountLabel');
+        if (availCountEl) {
+            availCountEl.textContent = `${availableCount} phòng còn khả dụng`;
+        }
 
         recalcTotals();
     } catch (error) {

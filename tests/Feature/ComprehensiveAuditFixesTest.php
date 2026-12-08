@@ -1144,4 +1144,136 @@ class ComprehensiveAuditFixesTest extends TestCase
             ->assertSee('#detailOpenQrBtn.d-none', false)
             ->assertDontSee('<span>Mã QR nhận phòng</span>', false);
     }
+
+    public function test_room_booked_or_occupied_on_8_9_is_bookable_for_consecutive_9_10_and_10_11_dates(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-08 15:00:00', 'Asia/Ho_Chi_Minh'));
+
+        $customer = User::create([
+            'username' => 'consecutive_guest',
+            'fullname' => 'Nguyen Consecutive',
+            'email' => 'consecutive@gmail.com',
+            'phone' => '0912345678',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'customer',
+            'verified' => true,
+        ]);
+        $custSession = [
+            'customer_user_id' => $customer->id,
+            'user_id' => $customer->id,
+            'customer_user' => ['id' => $customer->id, 'role' => 'customer', 'verified' => true],
+            'user' => ['id' => $customer->id, 'role' => 'customer', 'verified' => true],
+        ];
+
+        $type = RoomType::create([
+            'type_name' => 'Suite Liên Tiếp',
+            'price' => 1500000,
+            'max_adults' => 2,
+            'max_children' => 1,
+            'max_guests' => 3,
+        ]);
+        $room = Room::create([
+            'room_number' => '808',
+            'room_type_id' => $type->id,
+            'floor' => 8,
+            'status' => Room::STATUS_OCCUPIED,
+        ]);
+
+        // Booking 1: 08/12 -> 09/12 currently checked_in (room physical status = occupied)
+        $stay89 = Booking::create([
+            'user_id' => $customer->id,
+            'customer_name' => $customer->fullname,
+            'customer_email' => $customer->email,
+            'customer_phone' => $customer->phone,
+            'check_in' => '2026-12-08',
+            'check_out' => '2026-12-09',
+            'actual_check_in' => now(),
+            'adult_count' => 2,
+            'child_count' => 0,
+            'total_price' => 1500000,
+            'deposit_amount' => 750000,
+            'payment_method' => 'vietqr',
+            'payment_status' => 'paid',
+            'status' => 'checked_in',
+        ]);
+        $stay89->rooms()->attach($room->id);
+
+        // 1. Initial room detail page on default date (08-09) disables room 808 BUT still binds onclick="toggleRoom(this)" for when dates change
+        $this->get(route('rooms.detail', $type->id))
+            ->assertOk()
+            ->assertSee('data-room-id="'.$room->id.'"', false)
+            ->assertSee('onclick="toggleRoom(this)"', false);
+
+        // 2. JSON availability for 08-09 marks room 808 unavailable, while 09-10 and 10-11 mark room 808 available!
+        $this->getJson(route('rooms.detail', ['id' => $type->id, 'check_in' => '2026-12-08', 'check_out' => '2026-12-09']))
+            ->assertOk()
+            ->assertJsonPath('rooms.0.available', false);
+
+        $this->getJson(route('rooms.detail', ['id' => $type->id, 'check_in' => '2026-12-09', 'check_out' => '2026-12-10']))
+            ->assertOk()
+            ->assertJsonPath('rooms.0.available', true);
+
+        $this->getJson(route('rooms.detail', ['id' => $type->id, 'check_in' => '2026-12-10', 'check_out' => '2026-12-11']))
+            ->assertOk()
+            ->assertJsonPath('rooms.0.available', true);
+
+        // 3. Customer can open booking.create and submit booking.store for room 808 on 09-10 and 10-11 even while room 808 is occupied today (08-09)!
+        $this->withSession($custSession)->actingAs($customer)
+            ->get(route('booking.create', [
+                'room_ids' => [$room->id],
+                'check_in' => '2026-12-09',
+                'check_out' => '2026-12-10',
+                'adults' => 2,
+                'children' => 0,
+            ]))
+            ->assertOk()
+            ->assertSee('808');
+
+        $this->withSession($custSession)->actingAs($customer)
+            ->post(route('booking.store'), [
+                'room_ids' => [$room->id],
+                'check_in' => '2026-12-09',
+                'check_out' => '2026-12-10',
+                'adult_count' => 2,
+                'child_count' => 0,
+                'customer_name' => $customer->fullname,
+                'customer_email' => $customer->email,
+                'customer_phone' => $customer->phone,
+            ])
+            ->assertRedirect();
+
+        $this->assertTrue(Booking::query()
+            ->where('user_id', $customer->id)
+            ->whereDate('check_in', '2026-12-09')
+            ->whereDate('check_out', '2026-12-10')
+            ->exists());
+
+        // Also book 10-11 consecutively on the exact same room
+        $this->withSession($custSession)->actingAs($customer)
+            ->post(route('booking.store'), [
+                'room_ids' => [$room->id],
+                'check_in' => '2026-12-10',
+                'check_out' => '2026-12-11',
+                'adult_count' => 2,
+                'child_count' => 0,
+                'customer_name' => $customer->fullname,
+                'customer_email' => $customer->email,
+                'customer_phone' => $customer->phone,
+            ])
+            ->assertRedirect();
+
+        $this->assertTrue(Booking::query()
+            ->where('user_id', $customer->id)
+            ->whereDate('check_in', '2026-12-10')
+            ->whereDate('check_out', '2026-12-11')
+            ->exists());
+
+        // 4. Maintenance rooms MUST still be blocked even for future dates (11-12)
+        $room->update(['status' => Room::STATUS_MAINTENANCE]);
+        $this->getJson(route('rooms.detail', ['id' => $type->id, 'check_in' => '2026-12-11', 'check_out' => '2026-12-12']))
+            ->assertOk()
+            ->assertJsonPath('rooms.0.available', false);
+
+        $this->travelBack();
+    }
 }

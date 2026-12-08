@@ -115,7 +115,7 @@ class BookingScheduleController extends Controller
                 $reserved = Booking::reservedRoomIds($validated['check_in'], $validated['check_out'], $lockedBooking->id);
                 $currentRoomIds = $lockedBooking->rooms()->pluck('rooms.id');
                 $unavailable = $rooms->contains(fn (Room $room) => $reserved->contains($room->id)
-                    || (! $currentRoomIds->contains($room->id) && $room->status !== Room::STATUS_AVAILABLE));
+                    || (! $currentRoomIds->contains($room->id) && ! $room->isBookableForCheckIn($validated['check_in'])));
                 if ($unavailable) {
                     throw ValidationException::withMessages(['room_ids' => 'Một hoặc nhiều phòng không còn trống trong khoảng ngày đã chọn.']);
                 }

@@ -286,7 +286,7 @@ class LangGraphChatbotService
                 $fitsGuests = false;
             }
 
-            $availCount = $rt->rooms->filter(fn (Room $r) => $r->status === Room::STATUS_AVAILABLE && ! $reservedIds->contains($r->id))->count();
+            $availCount = $rt->rooms->filter(fn (Room $r) => $r->isBookableForCheckIn($effectiveIn->toDateString()) && ! $reservedIds->contains($r->id))->count();
             $basePrice = (float) $rt->price;
             $totalPrice = round((float) PriceSetting::calculateTotalPrice($basePrice, $effectiveIn->toDateString(), $effectiveOut->toDateString()));
             $deposit = round($totalPrice * 0.5);
@@ -356,7 +356,7 @@ class LangGraphChatbotService
                     $fits = ($adults === null || (int) $rt->max_adults >= $adults)
                         && ($children === null || (int) $rt->max_children >= $children)
                         && ($totalGuests === null || (int) $rt->max_guests >= $totalGuests);
-                    $avail = $rt->rooms->filter(fn (Room $r) => $r->status === Room::STATUS_AVAILABLE && ! $reservedIds->contains($r->id))->count();
+                    $avail = $rt->rooms->filter(fn (Room $r) => $r->isBookableForCheckIn($effectiveIn->toDateString()) && ! $reservedIds->contains($r->id))->count();
                     if ($fits && $avail > 0) {
                         $bp = (float) $rt->price;
                         $tp = round((float) PriceSetting::calculateTotalPrice($bp, $effectiveIn->toDateString(), $effectiveOut->toDateString()));
