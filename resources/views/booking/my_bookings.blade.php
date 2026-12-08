@@ -329,12 +329,32 @@
                                                 ->filter(fn ($r) => !empty($r->room_type_id))
                                                 ->unique('room_type_id')
                                                 ->values();
+                                            $submittedReviewsByRoomType = $booking->reviews
+                                                ->where('user_id', auth()->id())
+                                                ->keyBy('room_type_id');
                                         @endphp
                                         @foreach($uniqueReviewRoomTypes as $reviewRoom)
-                                            <a href="{{ route('reviews.create', ['booking_id' => $booking->id, 'room_type_id' => $reviewRoom->room_type_id]) }}" class="booking-action-btn booking-action-btn--primary">
-                                                <span>{{ $uniqueReviewRoomTypes->count() > 1 ? 'Đánh giá '.($reviewRoom->roomType?->type_name ?: 'phòng') : 'Đánh giá kỳ nghỉ' }}</span>
-                                                <i class="bi bi-arrow-right" aria-hidden="true"></i>
-                                            </a>
+                                            @php
+                                                $submittedReview = $submittedReviewsByRoomType->get($reviewRoom->room_type_id);
+                                                $roomReviewSuffix = $uniqueReviewRoomTypes->count() > 1
+                                                    ? ' '.($reviewRoom->roomType?->type_name ?: 'phòng')
+                                                    : '';
+                                            @endphp
+                                            @if($submittedReview)
+                                                <span
+                                                    class="booking-action-btn booking-action-btn--reviewed"
+                                                    aria-disabled="true"
+                                                    title="Bạn đã gửi đánh giá cho kỳ nghỉ #{{ $booking->id }}"
+                                                >
+                                                    <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                                                    <span>Đã đánh giá{{ $roomReviewSuffix }} ({{ (int) $submittedReview->rating }}★)</span>
+                                                </span>
+                                            @else
+                                                <a href="{{ route('reviews.create', ['booking_id' => $booking->id, 'room_type_id' => $reviewRoom->room_type_id]) }}" class="booking-action-btn booking-action-btn--primary">
+                                                    <span>{{ $uniqueReviewRoomTypes->count() > 1 ? 'Đánh giá '.($reviewRoom->roomType?->type_name ?: 'phòng') : 'Đánh giá kỳ nghỉ' }}</span>
+                                                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                                                </a>
+                                            @endif
                                         @endforeach
                                     @else
                                         @php
@@ -1096,6 +1116,13 @@ a.booking-action-btn--danger {
     background: #fff5f5 !important;
     color: #be123c !important;
     border: 1px solid #fecdd3 !important;
+}
+.booking-action-btn--reviewed,
+span.booking-action-btn--reviewed {
+    background: #ecfdf5 !important;
+    color: #047857 !important;
+    border: 1px solid #a7f3d0 !important;
+    cursor: default !important;
 }
 .cleaning-request-card {
     min-height: 40px;

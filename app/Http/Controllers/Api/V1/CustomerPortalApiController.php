@@ -671,14 +671,37 @@ class CustomerPortalApiController extends ApiController
         }
 
         $roomTypeId = (int) ($record->rooms->first()?->room_type_id ?? 0);
-        $review = Review::updateOrCreate([
-            'booking_id' => $record->id,
-            'user_id' => $customer->id,
-        ], [
-            'room_type_id' => $roomTypeId,
-            'rating' => (int) $request->input('rating'),
-            'comment' => trim((string) $request->input('comment')),
-        ]);
+        $review = DB::transaction(function () use ($record, $customer, $roomTypeId, $request): ?Review {
+            $locked = Booking::query()->lockForUpdate()->find($record->id);
+            if (! $locked || $locked->status !== 'completed') {
+                return null;
+            }
+
+            $alreadyReviewed = Review::query()
+                ->where('booking_id', $locked->id)
+                ->where('user_id', $customer->id)
+                ->where('room_type_id', $roomTypeId)
+                ->exists();
+            if ($alreadyReviewed) {
+                return null;
+            }
+
+            return Review::create([
+                'booking_id' => $locked->id,
+                'user_id' => $customer->id,
+                'room_type_id' => $roomTypeId,
+                'rating' => (int) $request->input('rating'),
+                'comment' => trim((string) $request->input('comment')),
+            ]);
+        });
+
+        if (! $review) {
+            return $this->fail(
+                'REVIEW_ALREADY_SUBMITTED',
+                'Bạn đã gửi đánh giá cho phòng này trong kỳ nghỉ này rồi. Mỗi kỳ nghỉ chỉ được đánh giá 1 lần.',
+                409
+            );
+        }
 
         return $this->ok([
             'id' => (int) $review->id,

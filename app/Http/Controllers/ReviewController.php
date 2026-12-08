@@ -44,16 +44,21 @@ class ReviewController extends Controller
             return redirect()->route('home')->with('error', 'Bạn không sử dụng loại phòng này trong booking.');
         }
 
-        $existingReviewCount = Review::where('user_id', $userId)
+        $existingReview = Review::where('user_id', $userId)
             ->where('booking_id', $booking->id)
             ->where('room_type_id', $roomTypeId)
-            ->count();
+            ->first();
 
-        return view('review.create', compact('booking', 'roomType', 'existingReviewCount'));
+        if ($existingReview) {
+            return redirect()->route('rooms.detail', $roomTypeId)
+                ->with('error', 'Bạn đã gửi đánh giá cho phòng này trong kỳ nghỉ #'.$booking->id.' rồi. Mỗi kỳ nghỉ chỉ được đánh giá 1 lần.');
+        }
+
+        return view('review.create', compact('booking', 'roomType'));
     }
 
     /**
-     * Lưu đánh giá mới (hỗ trợ khách hàng gửi đánh giá nhiều lần).
+     * Lưu đánh giá mới (mỗi kỳ nghỉ chỉ được đánh giá 1 lần cho mỗi hạng phòng đã ở để chống spam).
      */
     public function store(Request $request)
     {
@@ -66,32 +71,53 @@ class ReviewController extends Controller
 
         $userId = session('customer_user_id') ?: auth()->id() ?: session('user_id');
 
-        $created = DB::transaction(function () use ($request, $userId): bool {
-            $booking = Booking::query()->lockForUpdate()->findOrFail($request->booking_id);
+        try {
+            $result = DB::transaction(function () use ($request, $userId): string {
+                $booking = Booking::query()->lockForUpdate()->findOrFail($request->booking_id);
 
-            if ((int) $booking->user_id !== (int) $userId) {
-                abort(403, 'Bạn không có quyền đánh giá phòng của booking này.');
+                if ((int) $booking->user_id !== (int) $userId) {
+                    abort(403, 'Bạn không có quyền đánh giá phòng của booking này.');
+                }
+                if ($booking->status !== 'completed') {
+                    return 'not_completed';
+                }
+                if (! $booking->rooms()->where('room_type_id', $request->room_type_id)->exists()) {
+                    abort(422, 'Loại phòng này không thuộc kỳ nghỉ của bạn.');
+                }
+
+                $alreadyReviewed = Review::where('user_id', $userId)
+                    ->where('booking_id', $booking->id)
+                    ->where('room_type_id', $request->room_type_id)
+                    ->exists();
+                if ($alreadyReviewed) {
+                    return 'already_reviewed';
+                }
+
+                Review::create([
+                    'user_id' => $userId,
+                    'booking_id' => $booking->id,
+                    'room_type_id' => $request->room_type_id,
+                    'rating' => $request->rating,
+                    'comment' => $request->comment,
+                ]);
+
+                return 'created';
+            });
+        } catch (QueryException $e) {
+            if ((string) $e->getCode() === '23000') {
+                $result = 'already_reviewed';
+            } else {
+                throw $e;
             }
-            if ($booking->status !== 'completed') {
-                return false;
-            }
-            if (! $booking->rooms()->where('room_type_id', $request->room_type_id)->exists()) {
-                abort(422, 'Loại phòng này không thuộc kỳ nghỉ của bạn.');
-            }
+        }
 
-            Review::create([
-                'user_id' => $userId,
-                'booking_id' => $booking->id,
-                'room_type_id' => $request->room_type_id,
-                'rating' => $request->rating,
-                'comment' => $request->comment,
-            ]);
-
-            return true;
-        });
-
-        if (! $created) {
+        if ($result === 'not_completed') {
             return redirect()->route('home')->with('error', 'Chỉ có thể đánh giá sau khi đã hoàn tất thủ tục trả phòng.');
+        }
+
+        if ($result === 'already_reviewed') {
+            return redirect()->route('rooms.detail', $request->room_type_id)
+                ->with('error', 'Bạn đã gửi đánh giá cho phòng này trong kỳ nghỉ #'.$request->booking_id.' rồi. Mỗi kỳ nghỉ chỉ được đánh giá 1 lần.');
         }
 
         return redirect()->route('rooms.detail', $request->room_type_id)

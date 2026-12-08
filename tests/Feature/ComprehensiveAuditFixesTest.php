@@ -405,21 +405,42 @@ class ComprehensiveAuditFixesTest extends TestCase
             'user' => ['id' => $customer->id, 'role' => 'customer', 'verified' => true],
         ];
 
-        // Customer submits 3 consecutive reviews on the same completed booking without unique-constraint failure.
-        for ($i = 1; $i <= 3; $i++) {
-            $this->withSession($custSession)->actingAs($customer)
-                ->get(route('reviews.create', ['booking_id' => $completedBooking->id, 'room_type_id' => $type->id]))
-                ->assertOk();
+        // Customer can submit exactly 1 review per completed booking & room type to prevent spam.
+        $this->withSession($custSession)->actingAs($customer)
+            ->get(route('reviews.create', ['booking_id' => $completedBooking->id, 'room_type_id' => $type->id]))
+            ->assertOk();
 
-            $this->withSession($custSession)->actingAs($customer)
-                ->post(route('reviews.store'), [
-                    'booking_id' => $completedBooking->id,
-                    'room_type_id' => $type->id,
-                    'rating' => 5,
-                    'comment' => "Đánh giá lần thứ {$i} rất hài lòng.",
-                ])->assertRedirect(route('rooms.detail', $type->id));
-        }
-        $this->assertSame(3, \App\Models\Review::where('booking_id', $completedBooking->id)->count());
+        $this->withSession($custSession)->actingAs($customer)
+            ->post(route('reviews.store'), [
+                'booking_id' => $completedBooking->id,
+                'room_type_id' => $type->id,
+                'rating' => 5,
+                'comment' => 'Đánh giá lần đầu rất hài lòng.',
+            ])->assertRedirect(route('rooms.detail', $type->id))
+            ->assertSessionHas('success');
+
+        // Re-opening review form or submitting again on the same booking is blocked.
+        $this->withSession($custSession)->actingAs($customer)
+            ->get(route('reviews.create', ['booking_id' => $completedBooking->id, 'room_type_id' => $type->id]))
+            ->assertRedirect(route('rooms.detail', $type->id))
+            ->assertSessionHas('error');
+
+        $this->withSession($custSession)->actingAs($customer)
+            ->post(route('reviews.store'), [
+                'booking_id' => $completedBooking->id,
+                'room_type_id' => $type->id,
+                'rating' => 4,
+                'comment' => 'Thử gửi đánh giá lần 2.',
+            ])->assertRedirect(route('rooms.detail', $type->id))
+            ->assertSessionHas('error');
+
+        $this->assertSame(1, \App\Models\Review::where('booking_id', $completedBooking->id)->count());
+
+        // Booking history shows "Đã đánh giá (5★)" instead of review CTA.
+        $this->withSession($custSession)->actingAs($customer)
+            ->get(route('booking.mine', ['status' => 'completed']))
+            ->assertOk()
+            ->assertSee('Đã đánh giá (5★)');
 
         // Eligible cancellation displays bank fields, validates them, and shows them to Staff on /staff/cancellations.
         $refundableBooking = Booking::create([

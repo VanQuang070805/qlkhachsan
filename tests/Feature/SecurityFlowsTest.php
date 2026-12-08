@@ -1103,8 +1103,18 @@ class SecurityFlowsTest extends TestCase
         $this->assertDatabaseHas('reviews', ['user_id'=>$customer->id, 'booking_id'=>$booking->id, 'room_type_id'=>$type->id, 'rating'=>5]);
 
         $this->asCustomer($customer)->post(route('reviews.store'), ['booking_id'=>$booking->id, 'room_type_id'=>$type->id, 'rating'=>4, 'comment'=>'Đánh giá bổ sung lần 2.'])
-            ->assertRedirect(route('rooms.detail', $type->id));
-        $this->assertDatabaseCount('reviews', 2);
+            ->assertRedirect(route('rooms.detail', $type->id))
+            ->assertSessionHas('error');
+        $this->assertDatabaseCount('reviews', 1);
+
+        $this->asCustomer($customer)->get(route('reviews.create', ['booking_id'=>$booking->id, 'room_type_id'=>$type->id]))
+            ->assertRedirect(route('rooms.detail', $type->id))
+            ->assertSessionHas('error');
+
+        $this->asCustomer($customer)->get(route('booking.mine', ['status' => 'completed']))
+            ->assertOk()
+            ->assertSee('Đã đánh giá (5★)')
+            ->assertDontSee('Đánh giá kỳ nghỉ');
 
         $secondStay = $this->bookingFor($customer);
         $secondStay->rooms()->attach($room->id);
@@ -1112,7 +1122,7 @@ class SecurityFlowsTest extends TestCase
         $this->asCustomer($customer)->post(route('reviews.store'), [
             'booking_id' => $secondStay->id, 'room_type_id' => $type->id, 'rating' => 4,
         ])->assertRedirect(route('rooms.detail', $type->id));
-        $this->assertDatabaseCount('reviews', 3);
+        $this->assertDatabaseCount('reviews', 2);
     }
 
     public function test_royal_pagination_marks_one_current_page_and_disables_the_range_end(): void

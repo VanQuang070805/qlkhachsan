@@ -214,6 +214,11 @@ class Booking extends Model
         return $this->hasMany(FaceProfile::class);
     }
 
+    public function reviews()
+    {
+        return $this->hasMany(Review::class);
+    }
+
     // ── Status Helpers ─────────────────────────────────────
     public function isPaid(): bool      { return $this->payment_status === 'paid'; }
     public function isPending(): bool   { return $this->status === 'pending'; }
