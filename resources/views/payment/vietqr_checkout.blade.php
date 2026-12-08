@@ -106,14 +106,24 @@
                     @endforeach
 
                     {{-- Tổng kết thanh toán --}}
+                    @php
+                        $checkoutLateFee = (float) ($booking->late_checkout_fee ?? 0);
+                        $alreadyPaidAmount = $booking->successfulPaymentAmount();
+                    @endphp
                     <div style="margin-top:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;">
                         <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px">
                             <span style="color:#475569">Tổng tiền phòng</span>
                             <span style="font-weight:600;color:#0f172a">{{ number_format($booking->total_price, 0, ',', '.') }} đ</span>
                         </div>
+                        @if($checkoutLateFee > 0)
                         <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px">
-                            <span style="color:#15803d">Đã đặt cọc</span>
-                            <span style="color:#15803d;font-weight:600">- {{ number_format($booking->deposit_amount ?? 0, 0, ',', '.') }} đ</span>
+                            <span style="color:#b45309">Phụ thu trả phòng trễ</span>
+                            <span style="font-weight:600;color:#b45309">+ {{ number_format($checkoutLateFee, 0, ',', '.') }} đ</span>
+                        </div>
+                        @endif
+                        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px">
+                            <span style="color:#15803d">Đã thanh toán trước</span>
+                            <span style="color:#15803d;font-weight:600">- {{ number_format($alreadyPaidAmount, 0, ',', '.') }} đ</span>
                         </div>
                         <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;border-top:1px solid #e2e8f0;padding-top:8px;margin-top:4px">
                             <span style="color:#b91c1c">Còn lại</span>
@@ -197,8 +207,14 @@
                 clearInterval(countdownTimer);
                 localStorage.removeItem(timerKey);
                 document.getElementById('pollStatus').innerHTML =
-                    '<span class="text-success fw-bold">✅ Thanh toán thành công! Đang chuyển trang...</span>';
+                    '<span class="text-success fw-bold">Thanh toán thành công! Đang chuyển trang...</span>';
                 window.location.href = data.redirect_url;
+            } else if (data.status === 'conflict') {
+                clearInterval(pollTimer);
+                clearInterval(countdownTimer);
+                const msg = data.message || 'Số tiền thanh toán không khớp với số dư hiện tại. Vui lòng tạo lại mã QR hoặc kiểm tra tại quầy.';
+                document.getElementById('pollStatus').innerHTML =
+                    `<div class="alert alert-danger mt-2 mb-0">${msg} <button type="button" class="btn btn-sm btn-primary ms-2" onclick="location.reload()">Tải lại</button></div>`;
             }
         })
         .catch(() => {});

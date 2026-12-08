@@ -2,12 +2,13 @@
     $topbarUserId = session('staff_user_id') ?: session('admin_user_id') ?: session('auth_user_id');
     $topbarUser = $topbarUserId ? \App\Models\User::find($topbarUserId) : auth()->user();
     $topbarCanViewSchedule = $topbarUser?->hasInternalPermission('bp_view_schedule') ?? false;
-    $topbarRoutePrefix = (
+    $topbarIsAdmin = $topbarUser?->isAdmin() ?? false;
+    $topbarRoutePrefix = $topbarIsAdmin && (
         request()->is('admin*')
         || in_array((int) request()->getPort(), [18082, 10802], true)
         || strtolower((string) (request()->header('X-Portal-Context') ?: config('services.portal.context', ''))) === 'admin'
         || str_contains(strtolower(request()->getHost()), 'admin')
-        || ($topbarUser?->isAdmin() ?? false)
+        || $topbarIsAdmin
     ) ? 'admin' : 'staff';
 @endphp
 <header class="internal-topbar">

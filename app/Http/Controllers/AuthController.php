@@ -59,8 +59,15 @@ class AuthController extends Controller
         if (!$user->isVerified()) {
             // Lưu email để trang verify dùng lại
             session(['pending_verify_email' => $user->email]);
-            return redirect()->route('verify')
-                ->with('error', 'Tài khoản chưa được xác thực. Vui lòng nhập mã OTP.');
+            $verifyMsg = 'Tài khoản chưa được xác thực. Vui lòng nhập mã OTP.';
+            if ($request->expectsJson()) {
+                session()->flash('error', $verifyMsg);
+                return response()->json([
+                    'success' => true,
+                    'redirect' => route('verify'),
+                ]);
+            }
+            return redirect()->route('verify')->with('error', $verifyMsg);
         }
 
         $remember = $request->boolean('remember');
@@ -526,6 +533,7 @@ class AuthController extends Controller
         session()->forget(['reset_email', 'reset_verified', 'reset_verified_at', 'reset_otp_attempts']);
 
         if ($request->expectsJson()) {
+            session()->flash('success', 'Mật khẩu đã được đặt lại thành công. Vui lòng đăng nhập.');
             return response()->json([
                 'success' => true,
                 'message' => 'Mật khẩu đã được đặt lại thành công. Vui lòng đăng nhập.',

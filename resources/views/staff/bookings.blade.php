@@ -4015,7 +4015,7 @@
     function restoreFiltersFromUrl() {
         const params = new URLSearchParams(location.search);
         const values = {
-            'search-input': params.get('q') || '',
+            'search-input': params.get('q') || params.get('search') || '',
             'filter-floor': params.get('floor') || 'Tất cả',
             'filter-type': params.get('type') || 'Tất cả',
             'filter-guests': params.get('guests') || 'Tất cả',

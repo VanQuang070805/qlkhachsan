@@ -166,5 +166,13 @@ class AppServiceProvider extends ServiceProvider
         Room::saved(function () {
             app(CacheVersionService::class)->bumpAvailabilityVersion();
         });
+
+        \App\Models\Amenity::saved(function () {
+            app(CacheVersionService::class)->bumpCatalogVersion();
+        });
+
+        \App\Models\Amenity::deleted(function () {
+            app(CacheVersionService::class)->bumpCatalogVersion();
+        });
     }
 }

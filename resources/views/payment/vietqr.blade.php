@@ -250,7 +250,7 @@
                             <div class="vietqr-info-label">Nội dung chuyển khoản (bắt buộc)</div>
                             <code id="refCodeText" class="vietqr-info-value d-block" style="font-family: inherit; letter-spacing: 0.03em; color: #181715;">{{ $qrData['reference_code'] ?? 'KS'.$booking->id }}</code>
                         </div>
-                        <button type="button" class="vietqr-copy-btn vietqr-copy-btn--primary" onclick="copyText('{{ $qrData['reference_code'] ?? 'KS'.$booking->id }}', this)">
+                        <button type="button" class="vietqr-copy-btn vietqr-copy-btn--primary" onclick="copyText(document.getElementById('refCodeText')?.textContent?.trim() || '', this)">
                             <i class="bi bi-clipboard" aria-hidden="true"></i> <span>Sao chép</span>
                         </button>
                     </div>
@@ -272,7 +272,7 @@
                             <i class="bi bi-receipt me-1" aria-hidden="true"></i> Tóm tắt đặt phòng #{{ $booking->id }}
                         </span>
                         <span style="font-size: 12.5px; font-weight: 600; color: #181715; background: #F3EFE9; padding: 4px 10px; border-radius: 999px;">
-                            {{ $nights }} đêm · {{ $booking->adult_count }} khách
+                            {{ $nights }} đêm · {{ $booking->adult_count }} người lớn{{ (int) $booking->child_count > 0 ? ', '.$booking->child_count.' trẻ em' : '' }}
                         </span>
                     </div>
 

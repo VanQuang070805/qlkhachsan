@@ -59,7 +59,11 @@
                         <div>
                             <strong style="display: block; font-size: 13.5px; color: #166534; font-weight: 700;">Đủ điều kiện hoàn tiền</strong>
                             <p style="margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: #15803d;">
-                                Bạn còn <strong>{{ $daysLeft }} ngày</strong> trong thời hạn hủy miễn phí (trước {{ $deadlineDays }} ngày nhận phòng).
+                                @if($daysLeft > 0)
+                                    Bạn còn <strong>{{ $daysLeft }} ngày</strong> trong thời hạn hủy miễn phí (trước {{ $deadlineDays }} ngày nhận phòng).
+                                @else
+                                    Hôm nay là hạn cuối trong thời hạn hủy miễn phí (trước {{ $deadlineDays }} ngày nhận phòng).
+                                @endif
                                 Số tiền đã thu đủ điều kiện hoàn là <strong>{{ number_format($refundAmount, 0, ',', '.') }} đ</strong>. Lễ tân sẽ xác nhận sau khi thực hiện hoàn tiền qua cổng thanh toán.
                             </p>
                         </div>

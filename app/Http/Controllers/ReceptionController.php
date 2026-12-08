@@ -525,7 +525,7 @@ class ReceptionController extends Controller
                 'id' => $room->id,
                 'room_number' => $room->room_number,
                 'floor' => $room->floor,
-                'source' => $room->status === Room::STATUS_OCCUPIED ? 'Khách yêu cầu' : 'Khách đã trả phòng',
+                'source' => in_array($room->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true) ? 'Khách yêu cầu' : 'Khách đã trả phòng',
                 'requested_at' => optional($room->cleaning_requested_at)->toIso8601String(),
             ]);
 
@@ -538,7 +538,7 @@ class ReceptionController extends Controller
         $room = DB::transaction(function () use ($roomId) {
             $room = Room::query()->lockForUpdate()->findOrFail($roomId);
             abort_unless(
-                $room->status === Room::STATUS_OCCUPIED && $room->needs_cleaning,
+                in_array($room->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true) && $room->needs_cleaning,
                 409,
                 'Yêu cầu dọn phòng đã được xử lý hoặc phòng không còn khách.'
             );

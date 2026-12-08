@@ -25,24 +25,52 @@ class RoomController extends Controller
         }
 
         $searchSubmitted = $request->boolean('search');
-        $filters = $searchSubmitted ? $request->validate([
-            'q' => ['nullable', 'string', 'max:100'],
-            'check_in' => ['required', 'date_format:Y-m-d'],
-            'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in'],
-            'adults' => ['required', 'integer', 'min:1', 'max:20'],
-            'children' => ['required', 'integer', 'min:0', 'max:20'],
-        ]) : [];
+        $filters = [];
+        if ($searchSubmitted) {
+            $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+                'q' => ['nullable', 'string', 'max:100'],
+                'check_in' => ['required', 'date_format:Y-m-d'],
+                'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in'],
+                'adults' => ['required', 'integer', 'min:1', 'max:20'],
+                'children' => ['required', 'integer', 'min:0', 'max:20'],
+            ]);
+            if ($validator->fails()) {
+                if ($request->expectsJson()) {
+                    throw new ValidationException($validator);
+                }
+
+                return redirect()->route('rooms.index')
+                    ->withErrors($validator)
+                    ->with('error', $validator->errors()->first());
+            }
+            $filters = $validator->validated();
+        }
 
         $checkIn = $filters['check_in'] ?? $earliestCheckIn->toDateString();
         $checkOut = $filters['check_out'] ?? $earliestCheckIn->copy()->addDay()->toDateString();
         if ($searchSubmitted && $checkIn < $earliestCheckIn->toDateString()) {
-            throw ValidationException::withMessages([
-                'check_in' => $now->hour >= 18
-                    ? 'Từ 18:00, vui lòng chọn ngày nhận phòng từ ngày mai.'
-                    : 'Ngày nhận phòng không thể ở trong quá khứ.',
-            ]);
+            $msg = $now->hour >= 18
+                ? 'Từ 18:00, vui lòng chọn ngày nhận phòng từ ngày mai.'
+                : 'Ngày nhận phòng không thể ở trong quá khứ.';
+            if ($request->expectsJson()) {
+                throw ValidationException::withMessages(['check_in' => $msg]);
+            }
+
+            return redirect()->route('rooms.index')
+                ->withErrors(['check_in' => $msg])
+                ->with('error', $msg);
         }
-        StayDates::validate($checkIn, $checkOut);
+        try {
+            StayDates::validate($checkIn, $checkOut);
+        } catch (ValidationException $e) {
+            if ($request->expectsJson()) {
+                throw $e;
+            }
+
+            return redirect()->route('rooms.index')
+                ->withErrors($e->errors())
+                ->with('error', collect($e->errors())->flatten()->first());
+        }
 
         $adults = (int) ($filters['adults'] ?? 1);
         $children = (int) ($filters['children'] ?? 0);
@@ -108,21 +136,47 @@ class RoomController extends Controller
      */
     public function search(Request $request)
     {
-        $request->validate([
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'check_in' => 'required|date|after_or_equal:today',
             'check_out' => 'required|date|after:check_in',
             'adults' => 'required|integer|min:1',
             'children' => 'nullable|integer|min:0',
         ]);
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                throw new ValidationException($validator);
+            }
+
+            return redirect()->route('rooms.index')
+                ->withErrors($validator)
+                ->with('error', $validator->errors()->first());
+        }
 
         $earliestCheckIn = now('Asia/Ho_Chi_Minh')->hour >= 18 ? now('Asia/Ho_Chi_Minh')->addDay()->toDateString() : now('Asia/Ho_Chi_Minh')->toDateString();
         if ($request->check_in < $earliestCheckIn) {
-            return back()->withInput()->withErrors(['check_in' => 'Từ 18:00, vui lòng chọn ngày nhận phòng từ ngày mai.']);
+            $msg = 'Từ 18:00, vui lòng chọn ngày nhận phòng từ ngày mai.';
+            if ($request->expectsJson()) {
+                throw ValidationException::withMessages(['check_in' => $msg]);
+            }
+
+            return redirect()->route('rooms.index')
+                ->withErrors(['check_in' => $msg])
+                ->with('error', $msg);
         }
 
         $checkIn = $request->check_in;
         $checkOut = $request->check_out;
-        StayDates::validate($checkIn, $checkOut);
+        try {
+            StayDates::validate($checkIn, $checkOut);
+        } catch (ValidationException $e) {
+            if ($request->expectsJson()) {
+                throw $e;
+            }
+
+            return redirect()->route('rooms.index')
+                ->withErrors($e->errors())
+                ->with('error', collect($e->errors())->flatten()->first());
+        }
         $adults = (int) $request->adults;
         $children = (int) ($request->children ?? 0);
         $guests = $adults + $children;
@@ -165,16 +219,32 @@ class RoomController extends Controller
      */
     public function detail(int $id, Request $request)
     {
-        $request->validate([
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'check_in' => 'nullable|required_with:check_out|date|after_or_equal:today',
             'check_out' => 'nullable|required_with:check_in|date|after:check_in',
             'adults' => 'nullable|integer|min:1|max:20',
             'children' => 'nullable|integer|min:0|max:20',
         ]);
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                throw new ValidationException($validator);
+            }
+
+            return redirect()->route('rooms.detail', $id)
+                ->withErrors($validator)
+                ->with('error', $validator->errors()->first());
+        }
 
         $earliestCheckIn = now('Asia/Ho_Chi_Minh')->hour >= 18 ? now('Asia/Ho_Chi_Minh')->addDay()->toDateString() : now('Asia/Ho_Chi_Minh')->toDateString();
         if ($request->filled('check_in') && $request->check_in < $earliestCheckIn) {
-            throw ValidationException::withMessages(['check_in' => 'Từ 18:00, vui lòng chọn ngày nhận phòng từ ngày mai.']);
+            $msg = 'Từ 18:00, vui lòng chọn ngày nhận phòng từ ngày mai.';
+            if ($request->expectsJson()) {
+                throw ValidationException::withMessages(['check_in' => $msg]);
+            }
+
+            return redirect()->route('rooms.detail', $id)
+                ->withErrors(['check_in' => $msg])
+                ->with('error', $msg);
         }
 
         $room = RoomType::with(['amenities', 'reviews.user'])->findOrFail($id);
@@ -182,7 +252,17 @@ class RoomController extends Controller
 
         $checkIn = $request->check_in ?: $earliestCheckIn;
         $checkOut = $request->check_out ?: Carbon::parse($checkIn)->addDay()->toDateString();
-        StayDates::validate($checkIn, $checkOut);
+        try {
+            StayDates::validate($checkIn, $checkOut);
+        } catch (ValidationException $e) {
+            if ($request->expectsJson()) {
+                throw $e;
+            }
+
+            return redirect()->route('rooms.detail', $id)
+                ->withErrors($e->errors())
+                ->with('error', collect($e->errors())->flatten()->first());
+        }
 
         $bookedRoomIds = collect();
         $totalAdjustedPrice = (float) $room->price;

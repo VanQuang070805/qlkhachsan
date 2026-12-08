@@ -30,11 +30,14 @@ class StayExtensionService
             ];
         }
 
-        $rooms = $booking->relationLoaded('rooms')
+        $allRooms = $booking->relationLoaded('rooms')
             ? $booking->rooms
             : $booking->rooms()->get();
+        $rooms = $allRooms->filter(
+            fn (Room $room) => in_array($room->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true)
+        )->values();
 
-        if ($rooms->isEmpty() || $rooms->contains(fn (Room $room) => ! in_array($room->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true))) {
+        if ($rooms->isEmpty()) {
             return [
                 'can_extend' => false,
                 'max_days' => 0,
@@ -237,9 +240,12 @@ class StayExtensionService
                 throw new DomainException('Chỉ booking đã nhận phòng mới được gia hạn.');
             }
 
-            $rooms = Room::with('roomType')->whereIn('id', $booking->rooms()->pluck('rooms.id'))
+            $allRooms = Room::with('roomType')->whereIn('id', $booking->rooms()->pluck('rooms.id'))
                 ->orderBy('id')->lockForUpdate()->get();
-            if ($rooms->isEmpty() || $rooms->contains(fn (Room $room) => ! in_array($room->status, ['occupied', 'overdue'], true))) {
+            $rooms = $allRooms->filter(
+                fn (Room $room) => in_array($room->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true)
+            )->values();
+            if ($rooms->isEmpty()) {
                 throw new DomainException('Phòng chưa ở trạng thái lưu trú để gia hạn.');
             }
 

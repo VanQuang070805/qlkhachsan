@@ -96,13 +96,15 @@ class HotelRoomToolService
             $data['check_in'],
             $data['check_out'],
             $data['guests'],
+            $adults,
+            $children,
             $data['rooms'],
             $availabilityVersion,
             $catalogVersion,
             $timeBucket,
         ]));
 
-        return Cache::remember("royal:availability:search:{$criteriaHash}", now()->addSeconds(2), function () use ($data) {
+        return Cache::remember("royal:availability:search:{$criteriaHash}", now()->addSeconds(2), function () use ($data, $adults, $children) {
             $nights = max(1, Carbon::parse($data['check_in'])->diffInDays(Carbon::parse($data['check_out'])));
             $reserved = Booking::reservedRoomIds($data['check_in'], $data['check_out']);
 
@@ -110,7 +112,15 @@ class HotelRoomToolService
                 ->with('roomType:id,type_name,price,max_adults,max_children,max_guests')
                 ->bookableForCheckIn($data['check_in'])
                 ->whereNotIn('id', $reserved)
-                ->whereHas('roomType', fn ($query) => $query->where('max_guests', '>=', (int) ceil($data['guests'] / $data['rooms'])))
+                ->whereHas('roomType', function ($query) use ($data, $adults, $children) {
+                    $query->where('max_guests', '>=', (int) ceil($data['guests'] / $data['rooms']));
+                    if ($adults !== null && $adults > 0) {
+                        $query->where('max_adults', '>=', (int) ceil($adults / $data['rooms']));
+                    }
+                    if ($children > 0) {
+                        $query->where('max_children', '>=', (int) ceil($children / $data['rooms']));
+                    }
+                })
                 ->orderBy('room_type_id')
                 ->get(['id', 'room_type_id'])
                 ->map(function (Room $room) use ($data) {

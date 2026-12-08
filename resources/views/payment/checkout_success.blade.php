@@ -3,7 +3,11 @@
 @section('content')
 @php
     $routePrefix = request()->is('admin*') ? 'admin' : 'staff';
-    $nights = \Carbon\Carbon::parse($booking->check_in)->diffInDays($booking->check_out);
+    $nights = max(1, \Carbon\Carbon::parse($booking->check_in)->diffInDays($booking->check_out));
+    $lateFee = (float) ($booking->late_checkout_fee ?? 0);
+    $grandTotal = round((float) $booking->total_price + $lateFee, 2);
+    $depositPaid = (float) ($booking->deposit_amount ?? 0);
+    $checkoutPaid = max(0, round($grandTotal - $depositPaid, 2));
 @endphp
 <main class="main-content">
 <div style="max-width:700px;margin:auto;">
@@ -23,7 +27,7 @@
                 <div>
                     <div class="fw-bold">Thanh toán đã được ghi nhận</div>
                     <div class="text-muted" style="font-size:0.875rem;">
-                        Tổng tiền <strong>{{ number_format($booking->total_price, 0, ',', '.') }} đ</strong> đã thanh toán đầy đủ.
+                        Tổng tiền <strong>{{ number_format($grandTotal, 0, ',', '.') }} đ</strong> đã thanh toán đầy đủ.
                         Phòng đang chuyển sang trạng thái dọn dẹp.
                     </div>
                 </div>
@@ -60,17 +64,23 @@
                         <span style="color:#475569;">Tổng tiền phòng</span>
                         <span style="font-weight:600;color:#0f172a;">{{ number_format($booking->total_price, 0, ',', '.') }} đ</span>
                     </div>
+                    @if($lateFee > 0)
+                    <div style="display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:4px;">
+                        <span style="color:#b45309;">Phụ thu trả phòng trễ</span>
+                        <span style="font-weight:600;color:#b45309;">+ {{ number_format($lateFee, 0, ',', '.') }} đ</span>
+                    </div>
+                    @endif
                     <div style="display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:4px;">
                         <span style="color:#15803d;">Đặt cọc trước</span>
-                        <span style="color:#15803d;font-weight:600;">{{ number_format($booking->deposit_amount ?? 0, 0, ',', '.') }} đ</span>
+                        <span style="color:#15803d;font-weight:600;">{{ number_format($depositPaid, 0, ',', '.') }} đ</span>
                     </div>
                     <div style="display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:8px;">
                         <span style="color:#15803d;">Thanh toán khi trả phòng</span>
-                        <span style="color:#15803d;font-weight:600;">{{ number_format(max(0, $booking->total_price - ($booking->deposit_amount ?? 0)), 0, ',', '.') }} đ</span>
+                        <span style="color:#15803d;font-weight:600;">{{ number_format($checkoutPaid, 0, ',', '.') }} đ</span>
                     </div>
                     <div style="display:flex;justify-content:space-between;font-size:1rem;font-weight:800;border-top:2px solid #15803d;padding-top:8px;margin-top:4px;">
                         <span style="color:#15803d;">Đã thanh toán đủ</span>
-                        <span style="color:#15803d;">{{ number_format($booking->total_price, 0, ',', '.') }} đ</span>
+                        <span style="color:#15803d;">{{ number_format($grandTotal, 0, ',', '.') }} đ</span>
                     </div>
                 </div>
             </div>

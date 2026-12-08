@@ -329,6 +329,7 @@
 
                         <div class="col-12 col-md-6 d-flex align-items-center">
                             <div class="form-check form-switch pt-md-3">
+                                <input type="hidden" name="verified" value="0">
                                 <input class="form-check-input" type="checkbox" name="verified" id="modalVerified" value="1" {{ old('verified', 1) ? 'checked' : '' }} style="cursor: pointer; width: 38px; height: 20px;">
                                 <label class="form-check-label fw-semibold text-dark ms-2" for="modalVerified" style="font-size: 0.84rem; cursor: pointer; color: #1e293b;">
                                     Kích hoạt tài khoản ngay
@@ -385,7 +386,8 @@ async function toggleUserVerified(userId, triggerBtn) {
     if (triggerBtn.disabled) return;
     triggerBtn.disabled = true;
     try {
-        const res = await fetch('/admin/users/' + userId + '/toggle-verified', {
+        const toggleUrl = @json(route('admin.users.toggle-verified', ['user' => '__ID__'])).replace('__ID__', encodeURIComponent(userId));
+        const res = await fetch(toggleUrl, {
             method: 'PATCH',
             headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
         });
@@ -425,7 +427,7 @@ function toggleModalPwd(id, btn) {
     }
 }
 
-@if($errors->has('fullname') || $errors->has('username') || $errors->has('email') || $errors->has('password') || $errors->has('role'))
+@if($errors->has('fullname') || $errors->has('username') || $errors->has('email') || $errors->has('phone') || $errors->has('password') || $errors->has('role'))
     const createModal = new bootstrap.Modal(document.getElementById('createUserModal'));
     createModal.show();
 @endif

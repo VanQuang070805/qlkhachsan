@@ -436,7 +436,7 @@
             {{-- Room Summary Banner --}}
             <div class="review-room-banner">
                 @php
-                    $roomImg = !empty($roomType->image) ? asset($roomType->image) : asset('images/rooms/deluxe-room.jpg');
+                    $roomImg = $roomType->image_url ?? asset('images/rooms/default.jpg');
                 @endphp
                 <img src="{{ $roomImg }}" alt="{{ $roomType->type_name }}" class="review-room-thumb">
                 <div class="review-room-meta">

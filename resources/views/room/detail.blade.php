@@ -176,7 +176,7 @@
             <div class="aeth-spec-card">
                 <div class="aeth-spec-icon-box"><i class="bi bi-door-open"></i></div>
                 <div class="aeth-spec-text">
-                    <strong>{{ $availableRoomsCount }}</strong>
+                    <strong id="specAvailableRoomsCount">{{ $availableRoomsCount }}</strong>
                     <span>Phòng khả dụng</span>
                 </div>
             </div>
@@ -544,7 +544,23 @@ async function refreshAvailability() {
             headers: { Accept: 'application/json' },
             cache: 'no-store',
         });
-        if (!response.ok || requestId !== availabilityRequestId) return;
+        if (!response.ok || requestId !== availabilityRequestId) {
+            if (requestId === availabilityRequestId && response.status === 422) {
+                const payload = await response.json().catch(() => ({}));
+                const firstErr = payload?.message
+                    || Object.values(payload?.errors || {}).flat()[0]
+                    || 'Khoảng ngày lưu trú không hợp lệ (tối đa 30 đêm trong 365 ngày tới).';
+                if (errEl) {
+                    errEl.textContent = firstErr;
+                    errEl.classList.remove('d-none');
+                }
+                if (bookButton) {
+                    bookButton.disabled = true;
+                    bookButton.setAttribute('aria-disabled', 'true');
+                }
+            }
+            return;
+        }
         const data = await response.json();
         const nightlyPrice = Number(data.nightly_price);
         if (Number.isFinite(nightlyPrice) && nightlyPrice >= 0) {
@@ -588,6 +604,10 @@ async function refreshAvailability() {
         const availCountEl = document.getElementById('availableRoomsCountLabel');
         if (availCountEl) {
             availCountEl.textContent = `${availableCount} phòng còn khả dụng`;
+        }
+        const specAvailEl = document.getElementById('specAvailableRoomsCount');
+        if (specAvailEl) {
+            specAvailEl.textContent = String(availableCount);
         }
 
         recalcTotals();

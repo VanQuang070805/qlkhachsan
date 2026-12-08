@@ -892,7 +892,7 @@ body { background: var(--cream) !important; }
     </span>
 </div>
 
-<?php if (empty($roomTypes)): ?>
+<?php if (empty($roomTypes) || ($roomTypes instanceof \Illuminate\Support\Collection && $roomTypes->isEmpty())): ?>
 <div class="empty-state">
     <i class="bi bi-calendar-x"></i>
     <h5>Không có phòng trống</h5>
@@ -1142,7 +1142,7 @@ body { background: var(--cream) !important; }
                             data-max-adults="<?= (int)$type['max_adults'] ?>"
                             data-max-children="<?= (int)$type['max_children'] ?>"
                             data-room-type-name="<?= htmlspecialchars($type['type_name']) ?>"
-                            aria-pressed="false" <?= $isTaken ? 'disabled aria-disabled="true"' : 'onclick="toggleRoom(this)"' ?>>
+                            aria-pressed="false" onclick="toggleRoom(this)" <?= $isTaken ? 'disabled aria-disabled="true"' : '' ?>>
                             <span class="chip-num">P.<?= htmlspecialchars($room['room_number']) ?></span>
                             <span class="chip-floor">Tầng <?= $room['floor'] ?></span>
                         </button>
@@ -1165,7 +1165,7 @@ body { background: var(--cream) !important; }
                                     data-room-label="Phòng <?= htmlspecialchars($room['room_number']) ?>"
                                     data-room-type-name="<?= htmlspecialchars($type['type_name']) ?>"
                                     data-room-id="<?= $room['id'] ?>"
-                                    <?= $isTaken ? 'disabled aria-disabled="true"' : 'onclick="quickBook(this)"' ?>>
+                                    onclick="quickBook(this)" <?= $isTaken ? 'disabled aria-disabled="true"' : '' ?>>
                                 <i class="bi <?= $isTaken ? 'bi-x-circle' : 'bi-calendar-check' ?>"></i>
                                 P.<?= htmlspecialchars($room['room_number']) ?>
                             </button>
@@ -1414,6 +1414,7 @@ async function refreshRoomAvailability(card) {
             } else if (control.classList.contains('btn-quick')) {
                 control.disabled = !isAvailable;
                 control.setAttribute('aria-disabled', String(!isAvailable));
+                control.classList.toggle('taken', !isAvailable);
                 const icon = control.querySelector('i');
                 if (icon) icon.className = `bi ${isAvailable ? 'bi-calendar-check' : 'bi-x-circle'}`;
             }
@@ -1476,6 +1477,12 @@ document.getElementById('multiBookingForm')?.addEventListener('submit', function
     const totalMaxChildren = ids.reduce((a, id) => a + selected[id].maxChildren, 0);
     const totalMaxGuests = ids.reduce((a, id) => a + selected[id].maxGuests, 0);
 
+    if (totalMaxAdults < neededAdults || totalMaxChildren < neededChildren || totalMaxGuests < neededGuests) {
+        e.preventDefault();
+        alert(`Các phòng đã chọn chỉ chứa tối đa ${totalMaxAdults} người lớn, ${totalMaxChildren} trẻ em (tổng ${totalMaxGuests} khách). Vui lòng chọn thêm phòng phù hợp.`);
+        return;
+    }
+
     if (totalMaxAdults > neededAdults || totalMaxChildren > neededChildren || totalMaxGuests > neededGuests) {
        const counts = {};
         ids.forEach(id => {
@@ -1506,12 +1513,18 @@ document.getElementById('multiBookingForm')?.addEventListener('submit', function
 // 4. ĐẶT NHANH 1 PHÒNG
 // ════════════════════════════════════════════════
 function quickBook(btn) {
+    if (btn.disabled) return;
     const maxAdults = parseInt(btn.dataset.maxAdults || 0);
     const maxChildren = parseInt(btn.dataset.maxChildren || 0);
     const maxGuests = parseInt(btn.dataset.maxGuests || 0);
     const typeName = btn.dataset.roomTypeName || 'phòng';
     const href      = btn.dataset.href;
-    
+
+    if (maxAdults < neededAdults || maxChildren < neededChildren || maxGuests < neededGuests) {
+        alert(`Phòng này chỉ chứa tối đa ${maxAdults} người lớn, ${maxChildren} trẻ em (tổng ${maxGuests} khách). Vui lòng chọn nhiều phòng bên trên.`);
+        return;
+    }
+
     if (maxAdults > neededAdults || maxChildren > neededChildren || maxGuests > neededGuests) {
         if (!confirm(`Bạn đang đặt 1 ${typeName.toLowerCase()}. Bạn có chắc chắn muốn đặt phòng này không?`)) {            return;
         }

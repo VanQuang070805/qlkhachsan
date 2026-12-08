@@ -13,17 +13,36 @@ use Illuminate\View\View;
 
 class BookingScheduleController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
-        $filters = $request->validate([
+        $prefix = $request->routeIs('admin.*') ? 'admin' : 'staff';
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'q' => ['nullable', 'string', 'max:100'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'status' => ['nullable', 'in:pending,confirmed,checked_in,completed,cancelled'],
         ]);
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                throw new ValidationException($validator);
+            }
 
-        $from = $filters['from'] ?? now('Asia/Ho_Chi_Minh')->startOfMonth()->toDateString();
-        $to = $filters['to'] ?? now('Asia/Ho_Chi_Minh')->addMonths(2)->endOfMonth()->toDateString();
+            return redirect()->route($prefix.'.booking-calendar')
+                ->withErrors($validator)
+                ->with('error', $validator->errors()->first());
+        }
+        $filters = $validator->validated();
+
+        $from = $filters['from'] ?? null;
+        $to = $filters['to'] ?? null;
+        if ($from && ! $to) {
+            $to = \Carbon\Carbon::parse($from)->addMonths(2)->endOfMonth()->toDateString();
+        } elseif (! $from && $to) {
+            $from = \Carbon\Carbon::parse($to)->subMonths(2)->startOfMonth()->toDateString();
+        } else {
+            $from = $from ?? now('Asia/Ho_Chi_Minh')->startOfMonth()->toDateString();
+            $to = $to ?? now('Asia/Ho_Chi_Minh')->addMonths(2)->endOfMonth()->toDateString();
+        }
         $search = trim((string) ($filters['q'] ?? ''));
 
         $bookings = Booking::query()
@@ -75,7 +94,7 @@ class BookingScheduleController extends Controller
 
         $rules = [
             'customer_name' => ['required', 'string', 'max:200'],
-            'customer_email' => ['required', 'email', 'max:200'],
+            'customer_email' => ['nullable', 'email', 'max:200'],
             'customer_phone' => ['required', 'regex:/^0[0-9]{9}$/'],
         ];
 
@@ -98,7 +117,7 @@ class BookingScheduleController extends Controller
 
             $lockedBooking->fill([
                 'customer_name' => $validated['customer_name'],
-                'customer_email' => $validated['customer_email'],
+                'customer_email' => (string) ($validated['customer_email'] ?? ''),
                 'customer_phone' => $validated['customer_phone'],
             ]);
 
@@ -141,7 +160,7 @@ class BookingScheduleController extends Controller
                     'adult_count' => $validated['adult_count'],
                     'child_count' => $validated['child_count'],
                     'total_price' => $total,
-                    'deposit_amount' => round($total * 0.5),
+                    'deposit_amount' => $lockedBooking->payment_method === 'cash' ? 0 : round($total * 0.5),
                 ]);
                 $lockedBooking->rooms()->sync($rooms->pluck('id'));
             }

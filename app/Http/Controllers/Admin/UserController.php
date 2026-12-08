@@ -74,7 +74,8 @@ class UserController extends Controller
 
         $assignedRole = $roles->get($validated['role']);
         $accessRole = $assignedRole->slug === 'admin' ? 'admin' : 'receptionist';
-        $user = DB::transaction(function () use ($validated, $assignedRole, $accessRole): User {
+        $isVerified = $request->has('verified') ? $request->boolean('verified') : true;
+        $user = DB::transaction(function () use ($validated, $assignedRole, $accessRole, $isVerified): User {
             return User::create([
                 'username' => $validated['username'],
                 'password' => Hash::make($validated['password']),
@@ -83,7 +84,7 @@ class UserController extends Controller
                 'phone' => $validated['phone'] ?? null,
                 'role' => $accessRole,
                 'role_id' => $assignedRole->id,
-                'verified' => 1,
+                'verified' => $isVerified ? 1 : 0,
             ]);
         });
 
@@ -156,19 +157,25 @@ class UserController extends Controller
             return back()->withInput()->with('error', 'Không thể hạ quyền quản trị viên hoạt động cuối cùng.');
         }
 
-        $credentialsChanged = ! empty($validated['password']) || (int) $user->role_id !== (int) $assignedRole->id;
-        if (! empty($validated['password'])) {
+        $roleChanged = (int) $user->role_id !== (int) $assignedRole->id || $user->role !== $accessRole;
+        $passwordChanged = ! empty($validated['password']);
+        $credentialsChanged = $passwordChanged || $roleChanged;
+        if ($passwordChanged) {
             $data['password'] = Hash::make($validated['password']);
         }
 
-        DB::transaction(function () use ($user, $data, $credentialsChanged): void {
+        DB::transaction(function () use ($user, $data, $roleChanged): void {
             $user->update($data);
-            if ($credentialsChanged) {
+            if ($roleChanged) {
                 DB::table('user_permissions')->where('user_id', $user->id)->delete();
             }
         });
         if ($credentialsChanged) {
-            app(\App\Services\SessionRevocationService::class)->revoke($user);
+            $actorId = (int) (session('admin_user_id') ?: session('staff_user_id') ?: session('auth_user_id') ?: auth()->id());
+            $exceptSessionId = ($actorId > 0 && $actorId === (int) $user->id && ! $roleChanged)
+                ? $request->session()->getId()
+                : null;
+            app(\App\Services\SessionRevocationService::class)->revoke($user, $exceptSessionId);
         }
 
         try {

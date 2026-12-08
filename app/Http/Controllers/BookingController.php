@@ -25,7 +25,7 @@ class BookingController extends Controller
         if (!$request->has('room_ids') && $request->filled('room_id')) {
             $request->merge(['room_ids' => [$request->input('room_id')]]);
         }
-        $request->validate([
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'room_ids' => 'required|array|min:1|max:25',
             'room_ids.*' => 'required|integer|distinct|exists:rooms,id',
             'check_in' => 'required|date_format:Y-m-d|after_or_equal:today',
@@ -34,6 +34,15 @@ class BookingController extends Controller
             'children' => 'nullable|integer|min:0|max:100',
             'booking_id' => 'nullable|integer|min:1',
         ]);
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                throw new \Illuminate\Validation\ValidationException($validator);
+            }
+
+            return redirect()->route('rooms.index')
+                ->withErrors($validator)
+                ->with('error', $validator->errors()->first() ?: 'Vui lòng chọn phòng và ngày hợp lệ trước khi đặt.');
+        }
         $roomIds   = (array) $request->input('room_ids', []);
         $checkIn   = $request->input('check_in');
         $checkOut  = $request->input('check_out');
@@ -81,6 +90,10 @@ class BookingController extends Controller
         }
 
         $nights = Carbon::parse($checkIn)->diffInDays(Carbon::parse($checkOut));
+        if ($nights < 1 || $nights > 30) {
+            return redirect()->route('rooms.index')
+                ->with('error', 'Thời gian lưu trú phải từ 1 đến 30 đêm.');
+        }
         $total  = 0;
         foreach ($rooms as $room) {
             $basePrice = (float) ($room->roomType?->price ?? 0);
@@ -264,11 +277,19 @@ class BookingController extends Controller
      */
     public function myBookings(Request $request)
     {
-        $filters = $request->validate([
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'status' => ['nullable', 'in:all,upcoming,completed,cancelled'],
             'room_type' => ['nullable'],
             'q' => ['nullable', 'string', 'max:100'],
         ]);
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                throw new \Illuminate\Validation\ValidationException($validator);
+            }
+
+            return redirect()->route('booking.mine')->withErrors($validator);
+        }
+        $filters = $validator->validated();
         $status = $filters['status'] ?? 'all';
         $rawRoomType = $filters['room_type'] ?? null;
         $roomTypeId = is_numeric($rawRoomType) && (int) $rawRoomType > 0 ? (int) $rawRoomType : null;
@@ -280,6 +301,11 @@ class BookingController extends Controller
         Booking::query()->where('user_id', Auth::id())->where('status', 'confirmed')
             ->whereDate('check_in', '<=', now('Asia/Ho_Chi_Minh')->toDateString())
             ->pluck('id')->each(fn ($id) => $noShows->cancelIfDue((int) $id));
+        $pendingExpirer = app(\App\Services\ExpirePendingBookingHolds::class);
+        Booking::query()->where('user_id', Auth::id())
+            ->where('status', 'pending')
+            ->where('payment_status', 'pending')
+            ->pluck('id')->each(fn ($id) => $pendingExpirer->expireIfDue((int) $id));
 
         $applySearchAndTypeFilter = function ($query) use ($roomTypeId, $searchTerm, $escapedSearchTerm) {
             $query->when($roomTypeId, function ($qBuilder) use ($roomTypeId) {

@@ -114,7 +114,7 @@ class StaffPortalApiController extends ApiController
             $reserved = Booking::reservedRoomIds($data['check_in'], $data['check_out']);
 
             if ($rooms->count() !== count($roomIds)
-                || $rooms->contains(fn (Room $r) => $r->status !== Room::STATUS_AVAILABLE)
+                || $rooms->contains(fn (Room $r) => ! $r->isBookableForCheckIn($data['check_in']))
                 || $reserved->intersect($roomIds)->isNotEmpty()) {
                 return ['error' => 'UNAVAILABLE'];
             }
@@ -230,7 +230,17 @@ class StaffPortalApiController extends ApiController
             if ($record->status !== 'checked_in') {
                 return ['error' => 'CONFLICT'];
             }
+
+            $lateFee = 0.0;
+            if (! $record->waive_late_fee && now('Asia/Ho_Chi_Minh')->greaterThan($record->scheduledCheckoutAt()->addHour())) {
+                $lateFee = round($record->rooms->sum(fn (Room $room) => (float) ($room->roomType?->price ?? 0)) * 0.5, 2);
+            }
+            $record->late_checkout_fee = $lateFee;
+
             if ($record->outstandingAmount() > 0) {
+                if ($lateFee > 0) {
+                    $record->update(['late_checkout_fee' => $lateFee]);
+                }
                 return ['error' => 'UNPAID'];
             }
 
@@ -238,6 +248,7 @@ class StaffPortalApiController extends ApiController
                 'status' => 'completed',
                 'actual_check_out' => now(),
                 'payment_status' => 'paid',
+                'late_checkout_fee' => $lateFee,
             ]);
 
             Room::whereIn('id', $record->rooms->pluck('id'))
@@ -294,6 +305,11 @@ class StaffPortalApiController extends ApiController
             $amount = (int) $record->check_out->diffInDays(Carbon::parse($newCheckOut));
         } else {
             $amount = (int) $request->input('amount', 0);
+        }
+
+        $maxAllowed = $mode === 'hours' ? 12 : 30;
+        if ($amount < 1 || $amount > $maxAllowed) {
+            return $this->fail('VALIDATION_ERROR', 'Thời lượng gia hạn phải từ 1 đến '.$maxAllowed.' '.($mode === 'hours' ? 'giờ' : 'ngày').'.', 422);
         }
 
         try {
@@ -489,7 +505,7 @@ class StaffPortalApiController extends ApiController
 
         $updated = DB::transaction(function () use ($room) {
             $locked = Room::lockForUpdate()->findOrFail($room->id);
-            if ($locked->status === Room::STATUS_OCCUPIED && $locked->needs_cleaning) {
+            if (in_array($locked->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true) && $locked->needs_cleaning) {
                 $locked->update([
                     'needs_cleaning' => false,
                     'cleaning_requested_at' => null,

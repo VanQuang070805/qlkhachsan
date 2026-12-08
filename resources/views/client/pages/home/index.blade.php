@@ -39,10 +39,17 @@
                     $heroGalleryRooms = collect($featuredRooms ?? [])->concat($roomTypes ?? [])->unique('id')->values();
                     $heroItems = [];
                     foreach ($heroGalleryRooms->take(5) as $idx => $room) {
-                        $img = is_array($room->images) && count($room->images) ? $room->images[0] : $room->image;
-                        $imgUrl = $img
-                            ? (str_starts_with($img, 'images/') ? asset($img) : asset('storage/'.$img))
-                            : asset('images/rooms/'.(($idx % 6) + 1).'.jpg');
+                        $img = is_array($room->images) && count($room->images) ? $room->images[0] : null;
+                        if ($img) {
+                            $trimmedImg = trim((string) $img);
+                            $imgUrl = preg_match('/^https?:\/\//i', $trimmedImg)
+                                ? $trimmedImg
+                                : ((str_starts_with($trimmedImg, 'images/') || str_starts_with($trimmedImg, 'storage/') || str_starts_with($trimmedImg, '/'))
+                                    ? asset(ltrim($trimmedImg, '/'))
+                                    : asset('storage/'.$trimmedImg));
+                        } else {
+                            $imgUrl = $room->image_url ?: asset('images/rooms/'.(($idx % 6) + 1).'.jpg');
+                        }
                         $heroItems[] = [
                             'image' => $imgUrl,
                             'label' => $room->type_name,

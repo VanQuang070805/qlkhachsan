@@ -22,10 +22,10 @@ class AdminPortalApiController extends ApiController
 {
     public function me(Request $request)
     {
-        $admin = $this->requireAdmin($request);
-        if (! $admin) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
+        $admin = $this->requireAdmin($request);
 
         return $this->ok([
             'id' => (int) $admin->id,
@@ -38,8 +38,8 @@ class AdminPortalApiController extends ApiController
 
     public function dashboard(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         return $this->ok([
@@ -78,8 +78,8 @@ class AdminPortalApiController extends ApiController
 
     public function rooms(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $rooms = Room::with('roomType:id,type_name,price')->orderBy('floor')->orderBy('room_number')->get()->map(fn (Room $r) => [
@@ -96,8 +96,8 @@ class AdminPortalApiController extends ApiController
 
     public function storeRoom(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $validator = Validator::make($request->all(), [
@@ -123,8 +123,8 @@ class AdminPortalApiController extends ApiController
 
     public function updateRoom(Request $request, Room $room)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $validator = Validator::make($request->all(), [
@@ -141,7 +141,20 @@ class AdminPortalApiController extends ApiController
             return $this->fail('ROOM_OCCUPIED', 'Không thể đổi trạng thái phòng đang có khách lưu trú.', 409);
         }
 
-        $room->update($validator->validated());
+        $payload = $validator->validated();
+        if (($payload['status'] ?? null) === Room::STATUS_MAINTENANCE) {
+            $today = now('Asia/Ho_Chi_Minh')->toDateString();
+            $tomorrow = now('Asia/Ho_Chi_Minh')->addDay()->toDateString();
+            if (Booking::reservedRoomIds($today, $tomorrow)->contains($room->id)) {
+                return $this->fail('ROOM_RESERVED_TODAY', 'Phòng đang có lịch đặt trong hôm nay, không thể chuyển sang bảo trì.', 409);
+            }
+        }
+        if (array_key_exists('status', $payload)) {
+            $payload['needs_cleaning'] = $payload['status'] === Room::STATUS_CLEANING;
+            $payload['cleaning_requested_at'] = $payload['status'] === Room::STATUS_CLEANING ? now() : null;
+        }
+
+        $room->update($payload);
 
         return $this->ok([
             'id' => (int) $room->id,
@@ -154,8 +167,8 @@ class AdminPortalApiController extends ApiController
 
     public function roomTypes(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $types = RoomType::orderBy('price')->get()->map(fn (RoomType $rt) => [
@@ -173,8 +186,8 @@ class AdminPortalApiController extends ApiController
 
     public function storeRoomType(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $validator = Validator::make($request->all(), [
@@ -209,8 +222,8 @@ class AdminPortalApiController extends ApiController
 
     public function updateRoomType(Request $request, RoomType $roomType)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $validator = Validator::make($request->all(), [
@@ -247,8 +260,8 @@ class AdminPortalApiController extends ApiController
 
     public function amenities(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $items = Amenity::orderBy('amenity_name')->get(['id', 'amenity_name', 'icon'])->map(fn (Amenity $a) => [
@@ -263,8 +276,8 @@ class AdminPortalApiController extends ApiController
 
     public function storeAmenity(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $nameInput = $request->input('amenity_name', $request->input('name'));
@@ -283,8 +296,8 @@ class AdminPortalApiController extends ApiController
 
     public function updateAmenity(Request $request, Amenity $amenity)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $payload = [];
@@ -309,8 +322,8 @@ class AdminPortalApiController extends ApiController
 
     public function priceSettings(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $settings = PriceSetting::latest('id')->get()->map(fn (PriceSetting $s) => [
@@ -329,8 +342,8 @@ class AdminPortalApiController extends ApiController
 
     public function storePriceSetting(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $maxVal = $request->input('adjustment_type') === 'percent' ? 500 : 9999999999.99;
@@ -382,8 +395,8 @@ class AdminPortalApiController extends ApiController
 
     public function updatePriceSetting(Request $request, PriceSetting $priceSetting)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $adjType = (string) $request->input('adjustment_type', $priceSetting->adjustment_type);
@@ -444,8 +457,8 @@ class AdminPortalApiController extends ApiController
 
     public function internalUsers(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $users = User::whereIn('role', ['admin', 'receptionist'])->orderBy('id')->get()->map(fn (User $u) => [
@@ -462,8 +475,8 @@ class AdminPortalApiController extends ApiController
 
     public function storeInternalUser(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $validator = Validator::make($request->all(), [
@@ -540,8 +553,8 @@ class AdminPortalApiController extends ApiController
 
     public function roles(Request $request)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $roles = Role::where('slug', '<>', 'customer')->orderBy('id')->get()->map(fn (Role $r) => [
@@ -559,8 +572,8 @@ class AdminPortalApiController extends ApiController
 
     public function updateRolePermissions(Request $request, string $role)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
 
         $validator = Validator::make($request->all(), [
@@ -599,8 +612,8 @@ class AdminPortalApiController extends ApiController
 
     public function updateUserPermissions(Request $request, User $user)
     {
-        if (! $this->requireAdmin($request)) {
-            return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
+        if ($deny = $this->denyIfNotAdmin($request)) {
+            return $deny;
         }
         if ($user->isCustomer() || $user->isAdmin()) {
             return $this->fail('FORBIDDEN_TARGET_USER', 'Chỉ áp dụng bộ quyền riêng cho nhân viên vận hành.', 422);
@@ -637,6 +650,28 @@ class AdminPortalApiController extends ApiController
             'id' => (int) $user->id,
             'permissions' => $user->fresh()->effectiveInternalPermissions(),
         ]);
+    }
+
+    private function denyIfNotAdmin(Request $request)
+    {
+        if ($this->requireAdmin($request)) {
+            return null;
+        }
+
+        $hasAnySession = (bool) (
+            $request->session()->get('admin_user_id')
+            ?: $request->session()->get('staff_user_id')
+            ?: $request->session()->get('customer_user_id')
+            ?: Auth::guard('admin')->id()
+            ?: Auth::guard('staff')->id()
+            ?: Auth::guard('customer')->id()
+        );
+
+        if (! $hasAnySession) {
+            return $this->fail('UNAUTHENTICATED', 'Vui lòng đăng nhập tài khoản quản trị.', 401);
+        }
+
+        return $this->fail('FORBIDDEN_ADMIN_ONLY', 'Chỉ Quản trị viên mới có quyền truy cập.', 403);
     }
 
     private function requireAdmin(Request $request): ?User

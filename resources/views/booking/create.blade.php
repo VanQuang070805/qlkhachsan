@@ -30,9 +30,10 @@
             </div>
         </div>
 
-        @if(session('error') || !empty($error))
+        @if(session('error') || !empty($error) || $errors->hasAny(['check_in', 'check_out', 'room_ids', 'room_ids.*']))
         <div class="alert alert-danger rounded-4 border-danger-subtle shadow-xs mb-4" role="alert">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i> {{ session('error') ?? $error }}
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            {{ session('error') ?? $error ?? $errors->first('check_in') ?: $errors->first('check_out') ?: $errors->first('room_ids') ?: $errors->first('room_ids.*') }}
         </div>
         @endif
 
@@ -267,7 +268,6 @@
                         {{-- Nút Tiếp tục đến thanh toán (Hiển thị thống nhất trên cả Mobile, Tablet & Desktop) --}}
                         <div class="mt-4 pt-1">
                             <button type="submit" form="bookingForm" class="aeth-btn-primary" id="btnSubmitStep1"
-                                onclick="document.getElementById('bookingForm').requestSubmit ? document.getElementById('bookingForm').requestSubmit() : document.getElementById('bookingForm').submit()"
                                 style="height: 52px; font-size: 15.5px; font-weight: 600; border-radius: 999px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
                                 <span>Tiếp tục đến thanh toán</span>
                                 <i class="bi bi-arrow-right" aria-hidden="true"></i>

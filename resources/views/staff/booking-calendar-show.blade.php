@@ -45,7 +45,7 @@
                 @method('PATCH')
                 <label for="booking-customer-name"><span>Họ tên khách</span><input id="booking-customer-name" name="customer_name" value="{{ old('customer_name', $booking->customer_name) }}" required @disabled(!$canEdit)></label>
                 <label for="booking-customer-phone"><span>Số điện thoại</span><input id="booking-customer-phone" name="customer_phone" value="{{ old('customer_phone', $booking->customer_phone) }}" inputmode="tel" required @disabled(!$canEdit)></label>
-                <label class="booking-field-wide" for="booking-customer-email"><span>Email</span><input id="booking-customer-email" name="customer_email" type="email" value="{{ old('customer_email', $booking->customer_email) }}" required @disabled(!$canEdit)></label>
+                <label class="booking-field-wide" for="booking-customer-email"><span>Email</span><input id="booking-customer-email" name="customer_email" type="email" value="{{ old('customer_email', $booking->customer_email) }}" @disabled(!$canEdit)></label>
 
                 @if($scheduleEditable)
                     <label for="booking-check-in"><span>Ngày nhận</span><input id="booking-check-in" name="check_in" type="date" value="{{ old('check_in', $booking->check_in?->toDateString()) }}" required></label>
@@ -56,10 +56,14 @@
                         <legend>Phòng</legend>
                         <div>
                             @foreach($allRooms as $room)
-                                @php($selected = in_array($room->id, old('room_ids', $roomIds)))
-                                <label class="booking-room-option {{ $room->status !== \App\Models\Room::STATUS_AVAILABLE && !$selected ? 'is-unavailable' : '' }}">
-                                    <input type="checkbox" name="room_ids[]" value="{{ $room->id }}" @checked($selected) @disabled($room->status !== \App\Models\Room::STATUS_AVAILABLE && !$selected)>
-                                    <span><strong>{{ $room->room_number }}</strong><small>{{ $room->roomType?->type_name }} · {{ $room->status === \App\Models\Room::STATUS_AVAILABLE ? 'Trống' : 'Không sẵn sàng' }}</small></span>
+                                @php
+                                    $selected = in_array($room->id, old('room_ids', $roomIds));
+                                    $checkInForEdit = old('check_in', $booking->check_in?->toDateString() ?: now('Asia/Ho_Chi_Minh')->toDateString());
+                                    $roomBookable = $room->isBookableForCheckIn($checkInForEdit);
+                                @endphp
+                                <label class="booking-room-option {{ ! $roomBookable && ! $selected ? 'is-unavailable' : '' }}">
+                                    <input type="checkbox" name="room_ids[]" value="{{ $room->id }}" @checked($selected) @disabled(! $roomBookable && ! $selected)>
+                                    <span><strong>{{ $room->room_number }}</strong><small>{{ $room->roomType?->type_name }} · {{ $roomBookable ? 'Có thể gán' : 'Không sẵn sàng' }}</small></span>
                                 </label>
                             @endforeach
                         </div>

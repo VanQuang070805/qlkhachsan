@@ -231,8 +231,9 @@ document.addEventListener('DOMContentLoaded', () => {
             record.hidden = !(record.dataset.search.toLocaleLowerCase('vi').includes(query) && (!cancellationStatus.value || record.dataset.status === cancellationStatus.value));
             if (!record.hidden) visible++;
         });
-        const empty = document.querySelector('[data-cancellation-empty]');
-        if (empty) empty.hidden = visible > 0;
+        document.querySelectorAll('[data-cancellation-empty]').forEach(empty => {
+            empty.hidden = visible > 0;
+        });
     };
     cancellationSearch?.addEventListener('input', filterCancellations);
     cancellationStatus?.addEventListener('change', filterCancellations);
@@ -257,6 +258,8 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelector('[data-refund-form]').action = trigger.dataset.refundUrl;
         document.querySelector('[data-refund-customer]').textContent = trigger.dataset.refundName;
         document.querySelector('[data-refund-total]').textContent = trigger.dataset.refundAmount;
+        const refInput = document.getElementById('refund-provider-reference');
+        if (refInput) refInput.value = '';
         const bankBox = document.querySelector('[data-refund-bank-box]');
         if (bankBox) {
             const hasBank = Boolean(trigger.dataset.refundAccount || trigger.dataset.refundBank);

@@ -31,12 +31,21 @@ class AdminController extends Controller
 
     public function reports(Request $request)
     {
-        $request->validate([
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'room_type_id' => 'nullable|integer|exists:room_types,id',
             'status' => 'nullable|in:pending,confirmed,checked_in,completed,cancelled',
         ]);
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                throw new ValidationException($validator);
+            }
+
+            return redirect()->route($request->routeIs('staff.*') ? 'staff.reports' : 'admin.reports')
+                ->withErrors($validator)
+                ->with('error', $validator->errors()->first());
+        }
 
         $filters = [
             'start_date'   => $request->input('start_date', ''),

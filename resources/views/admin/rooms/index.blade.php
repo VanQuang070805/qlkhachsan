@@ -655,23 +655,29 @@ body.internal-shell .room-admin-columns .room-floor-tab { width: auto; flex: 0 0
                             <button class="room-modal__close" type="button" data-bs-dismiss="modal" aria-label="Đóng popup chỉnh sửa phòng"><span aria-hidden="true">×</span></button>
                         </div>
                         <div class="room-modal__body">
+                            @php
+                                $hasEditRoomErrors = $errors->getBag('editRoom'.$room->id)->any();
+                                $editRoomNumberValue = $hasEditRoomErrors ? old('room_number', $room->room_number) : $room->room_number;
+                                $editRoomFloorValue = (int) ($hasEditRoomErrors ? old('floor', $room->floor) : $room->floor);
+                                $editRoomTypeValue = (int) ($hasEditRoomErrors ? old('room_type_id', $room->room_type_id) : $room->room_type_id);
+                            @endphp
                             <div class="room-form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
                                 <div class="room-field">
                                     <label for="room-number-{{ $room->id }}">Số phòng <span class="text-danger">*</span></label>
-                                    <input id="room-number-{{ $room->id }}" name="room_number" inputmode="numeric" pattern="[0-9]*" maxlength="4" data-digits-only value="{{ old('room_number', $room->room_number) }}" data-room-number-input required>
+                                    <input id="room-number-{{ $room->id }}" name="room_number" inputmode="numeric" pattern="[0-9]*" maxlength="4" data-digits-only value="{{ $editRoomNumberValue }}" data-room-number-input required>
                                     @error('room_number', 'editRoom'.$room->id)<span class="room-field-error" role="alert">{{ $message }}</span>@enderror
                                 </div>
                                 <div class="room-field">
                                     <label for="room-floor-{{ $room->id }}">Tầng <span class="text-danger">*</span></label>
                                     <select id="room-floor-{{ $room->id }}" name="floor" data-room-floor-select required>
-                                        @for($floor = 1; $floor <= 10; $floor++)<option value="{{ $floor }}" @selected((int) old('floor', $room->floor) === $floor)>Tầng {{ $floor }}</option>@endfor
+                                        @for($floor = 1; $floor <= 10; $floor++)<option value="{{ $floor }}" @selected($editRoomFloorValue === $floor)>Tầng {{ $floor }}</option>@endfor
                                     </select>
                                     @error('floor', 'editRoom'.$room->id)<span class="room-field-error" role="alert">{{ $message }}</span>@enderror
                                 </div>
                                 <div class="room-field" style="grid-column:1/-1">
                                     <label for="room-type-{{ $room->id }}">Hạng phòng / nâng hạng <span class="text-danger">*</span></label>
                                     <select id="room-type-{{ $room->id }}" name="room_type_id" required>
-                                        @foreach($roomTypes as $type)<option value="{{ $type->id }}" @selected((int) old('room_type_id', $room->room_type_id) === $type->id)>{{ $type->type_name }}</option>@endforeach
+                                        @foreach($roomTypes as $type)<option value="{{ $type->id }}" @selected($editRoomTypeValue === $type->id)>{{ $type->type_name }}</option>@endforeach
                                     </select>
                                     @error('room_type_id', 'editRoom'.$room->id)<span class="room-field-error" role="alert">{{ $message }}</span>@enderror
                                 </div>
@@ -715,23 +721,29 @@ body.internal-shell .room-admin-columns .room-floor-tab { width: auto; flex: 0 0
                         <button class="room-modal__close" type="button" data-bs-dismiss="modal" aria-label="Đóng popup thêm phòng"><span aria-hidden="true">×</span></button>
                     </div>
                     <div class="room-modal__body">
+                        @php
+                            $hasAddRoomErrors = $errors->getBag('addRoom')->any();
+                            $addRoomNumberValue = $hasAddRoomErrors ? old('room_number') : '';
+                            $addRoomTypeValue = $hasAddRoomErrors ? (string) old('room_type_id') : '';
+                            $addRoomFloorValue = (int) ($hasAddRoomErrors ? old('floor', $selectedFloor) : $selectedFloor);
+                        @endphp
                         <div class="room-form-grid" style="grid-template-columns:1fr 1fr">
                             <div class="room-field">
                                 <label for="room-number-new">Số phòng</label>
-                                <input id="room-number-new" name="room_number" inputmode="numeric" pattern="[0-9]*" maxlength="4" data-digits-only value="{{ old('room_number') }}" data-room-number-input required @if($errors->getBag('addRoom')->has('room_number')) aria-invalid="true" aria-describedby="new-room-number-error" @endif>
+                                <input id="room-number-new" name="room_number" inputmode="numeric" pattern="[0-9]*" maxlength="4" data-digits-only value="{{ $addRoomNumberValue }}" data-room-number-input required @if($errors->getBag('addRoom')->has('room_number')) aria-invalid="true" aria-describedby="new-room-number-error" @endif>
                                 @error('room_number', 'addRoom')<span class="room-field-error" id="new-room-number-error" role="alert">{{ $message }}</span>@enderror
                             </div>
                             <div class="room-field">
                                 <label for="room-type-new">Hạng phòng</label>
                                 <select id="room-type-new" name="room_type_id" required @if($errors->getBag('addRoom')->has('room_type_id')) aria-invalid="true" aria-describedby="new-room-type-error" @endif>
-                                    @foreach($roomTypes as $type)<option value="{{ $type->id }}" @selected((string) old('room_type_id') === (string) $type->id)>{{ $type->type_name }}</option>@endforeach
+                                    @foreach($roomTypes as $type)<option value="{{ $type->id }}" @selected($addRoomTypeValue === (string) $type->id)>{{ $type->type_name }}</option>@endforeach
                                 </select>
                                 @error('room_type_id', 'addRoom')<span class="room-field-error" id="new-room-type-error" role="alert">{{ $message }}</span>@enderror
                             </div>
                             <div class="room-field">
                                 <label for="room-floor-new">Tầng</label>
                                 <select id="room-floor-new" name="floor" data-room-floor-select required @if($errors->getBag('addRoom')->has('floor')) aria-invalid="true" aria-describedby="new-room-floor-error" @endif>
-                                    @for($floor = 1; $floor <= 10; $floor++)<option value="{{ $floor }}" @selected((int) old('floor', $selectedFloor) === $floor)>Tầng {{ $floor }}</option>@endfor
+                                    @for($floor = 1; $floor <= 10; $floor++)<option value="{{ $floor }}" @selected($addRoomFloorValue === $floor)>Tầng {{ $floor }}</option>@endfor
                                 </select>
                                 @error('floor', 'addRoom')<span class="room-field-error" id="new-room-floor-error" role="alert">{{ $message }}</span>@enderror
                             </div>

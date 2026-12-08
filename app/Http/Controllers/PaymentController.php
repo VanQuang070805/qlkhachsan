@@ -434,14 +434,12 @@ class PaymentController extends Controller
 
             if ($booking && $transNo !== '' && $amount !== null) {
                 if ($purpose === 'checkout') {
-                    if ($booking->status !== 'completed' && $this->amountMatches($this->checkoutAmount($booking), $amount)) {
+                    if ($booking->status !== 'completed') {
                         $this->confirmCheckoutPayment($booking, 'vnpay', $transNo, (float) $amount, $data);
                     }
                     $booking->refresh();
 
-                    return $booking->status === 'completed'
-                        ? redirect()->route('staff.bookings.checkout-success', $bookingId)
-                        : redirect()->route('staff.bookings');
+                    return $this->checkoutReturnRedirect($booking, $request);
                 }
 
                 if (! $booking->isPaid() && $this->amountMatches((float) $booking->deposit_amount, $amount)) {
@@ -626,16 +624,33 @@ class PaymentController extends Controller
 
                 $roomIds = $booking->rooms->pluck('id');
                 Room::whereIn('id', $roomIds)->orderBy('id')->lockForUpdate()->get();
+
+                $pendingLog = PaymentLog::where('booking_id', $booking->id)
+                    ->where('gateway', $gateway)->where('purpose', 'checkout')
+                    ->where('status', 'pending')->whereNull('transaction_id')
+                    ->latest()->lockForUpdate()->first();
+
                 $lateFee = $this->lateCheckoutFee($booking);
                 $booking->late_checkout_fee = $lateFee;
                 $expected = $booking->outstandingAmount();
-                if (!$this->amountMatches($expected, $amount)) return false;
 
-                $log = PaymentLog::where('booking_id', $booking->id)
-                    ->where('gateway', $gateway)->where('purpose', 'checkout')
-                    ->where('status', 'pending')->whereNull('transaction_id')
-                    ->latest()->lockForUpdate()->first()
-                    ?? new PaymentLog(['booking_id' => $booking->id, 'gateway' => $gateway]);
+                if (! $this->amountMatches($expected, $amount)) {
+                    $baseOutstanding = max(0, round((float) $booking->total_price - $booking->successfulPaymentAmount(), 2));
+                    $honorsInitiatedCheckout = $pendingLog
+                        && $pendingLog->created_at
+                        && $pendingLog->created_at->gte(now()->subMinutes(15))
+                        && $this->amountMatches((float) $pendingLog->amount, $amount)
+                        && $amount + 0.01 >= $baseOutstanding;
+
+                    if (! $honorsInitiatedCheckout) {
+                        return false;
+                    }
+
+                    $lateFee = max(0, round($amount - $baseOutstanding, 2));
+                    $booking->late_checkout_fee = $lateFee;
+                }
+
+                $log = $pendingLog ?? new PaymentLog(['booking_id' => $booking->id, 'gateway' => $gateway]);
                 $log->fill([
                     'transaction_id' => $transactionId,
                     'amount' => $amount,
@@ -881,8 +896,15 @@ class PaymentController extends Controller
             default   => null,
         };
 
-        if (!$url) {
-            return response()->json(['success' => false, 'message' => 'Phương thức không hợp lệ.']);
+        if (! $url) {
+            return response()->json(['success' => false, 'message' => 'Phương thức không hợp lệ.'], 422);
+        }
+
+        if (str_contains($url, '/payment/error/')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cổng thanh toán chưa được cấu hình hoặc tạm gián đoạn. Vui lòng chọn VietQR hoặc Tiền mặt.',
+            ], 422);
         }
 
         return response()->json(['success' => true, 'redirect' => $url]);
@@ -922,8 +944,11 @@ class PaymentController extends Controller
         if ($transaction) {
             $pending = PaymentLog::where('booking_id', $booking->id)->where('gateway', 'vietqr')
                 ->where('purpose', 'checkout')->where('status', 'pending')->latest()->first();
-            if (!$pending || !$this->confirmCheckoutPayment($booking, 'vietqr', (string) $transaction['id'], (float) $pending->amount, $transaction)) {
-                return response()->json(['status' => 'conflict'], 409);
+            if (! $pending || ! $this->confirmCheckoutPayment($booking, 'vietqr', (string) $transaction['id'], (float) $pending->amount, $transaction)) {
+                return response()->json([
+                    'status' => 'conflict',
+                    'message' => 'Số tiền chuyển khoản chưa khớp với số dư hiện tại. Vui lòng tải lại để cập nhật số dư hoặc kiểm tra tại quầy.',
+                ], 409);
             }
 
             return response()->json([
@@ -949,13 +974,18 @@ class PaymentController extends Controller
         $parts = explode('_', (string) $request->input('orderId', '0'));
         $bookingId = (int) ($parts[0] ?? 0);
         $purpose = ($parts[1] ?? 'deposit') === 'checkout' ? 'checkout' : 'deposit';
+
+        if ($bookingId <= 0) {
+            return redirect()->route('home');
+        }
+
         $booking = Booking::findOrFail($bookingId);
 
         if ((string) $request->input('resultCode', '') === '0' && $this->momo->verifySignature($data)) {
             $transId = trim((string) ($data['transId'] ?? ''));
             $amount = isset($data['amount']) ? (float) $data['amount'] : null;
             if ($transId !== '' && $amount !== null) {
-                if ($purpose === 'checkout' && $booking->status !== 'completed' && $this->amountMatches($this->checkoutAmount($booking), $amount)) {
+                if ($purpose === 'checkout' && $booking->status !== 'completed') {
                     $this->confirmCheckoutPayment($booking, 'momo', $transId, $amount, $data);
                 } elseif ($purpose !== 'checkout' && ! $booking->isPaid() && $this->amountMatches((float) $booking->deposit_amount, $amount)) {
                     $this->confirmPayment($booking, 'momo', $transId, $data);
@@ -965,9 +995,7 @@ class PaymentController extends Controller
         }
 
         if ($purpose === 'checkout') {
-            return $booking->status === 'completed'
-                ? redirect()->route('staff.bookings.checkout-success', $bookingId)
-                : redirect()->route('staff.bookings');
+            return $this->checkoutReturnRedirect($booking, $request);
         }
         if ($booking->isPaid()) {
             return redirect()->route('payment.success', $bookingId);
@@ -992,7 +1020,7 @@ class PaymentController extends Controller
             $transId = trim((string) ($query['apptransid'] ?? ''));
             $amount = isset($query['amount']) ? (float) $query['amount'] : null;
             if ($transId !== '' && $amount !== null) {
-                if ($purpose === 'checkout' && $booking->status !== 'completed' && $this->amountMatches($this->checkoutAmount($booking), $amount)) {
+                if ($purpose === 'checkout' && $booking->status !== 'completed') {
                     $this->confirmCheckoutPayment($booking, 'zalopay', $transId, $amount, $query);
                 } elseif ($purpose !== 'checkout' && ! $booking->isPaid() && $this->amountMatches((float) $booking->deposit_amount, $amount)) {
                     $this->confirmPayment($booking, 'zalopay', $transId, $query);
@@ -1002,14 +1030,33 @@ class PaymentController extends Controller
         }
 
         if ($purpose === 'checkout') {
-            return $booking->status === 'completed'
-                ? redirect()->route('staff.bookings.checkout-success', $bookingId)
-                : redirect()->route('staff.bookings');
+            return $this->checkoutReturnRedirect($booking, $request);
         }
         if ($booking->isPaid()) {
             return redirect()->route('payment.success', $bookingId);
         }
 
         return redirect()->route('payment.error', $bookingId);
+    }
+
+    private function checkoutReturnRedirect(Booking $booking, Request $request)
+    {
+        $isAdmin = (bool) (session('admin_user_id') || \Illuminate\Support\Facades\Auth::guard('admin')->check());
+        $prefix = $isAdmin ? 'admin' : 'staff';
+        $targetRoute = $booking->status === 'completed'
+            ? $prefix.'.bookings.checkout-success'
+            : $prefix.'.bookings';
+        $params = $booking->status === 'completed' ? [$booking->id] : [];
+
+        $portalContext = strtolower(trim((string) ($request->header('X-Portal-Context') ?: config('services.portal.context', ''))));
+        if ($portalContext === 'customer') {
+            $targetBase = rtrim(trim((string) config("services.portal.{$prefix}_url", '')), '/');
+            if ($targetBase !== '' && rtrim($request->getSchemeAndHttpHost(), '/') !== $targetBase) {
+                $relativePath = route($targetRoute, $params, false);
+                return redirect()->away($targetBase.$relativePath);
+            }
+        }
+
+        return redirect()->route($targetRoute, $params);
     }
 }

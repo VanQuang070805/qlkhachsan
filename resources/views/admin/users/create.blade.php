@@ -116,9 +116,10 @@
                             </div>
                             <div class="col-md-6 d-flex align-items-end">
                                 <div class="form-check form-switch">
+                                    <input type="hidden" name="verified" value="0">
                                     <input class="form-check-input" type="checkbox"
                                            name="verified" id="verified" value="1"
-                                           {{ old('verified') ? 'checked' : '' }}>
+                                           {{ old('verified', 1) ? 'checked' : '' }}>
                                     <label class="form-check-label fw-semibold" for="verified">
                                         Đã xác thực email
                                     </label>

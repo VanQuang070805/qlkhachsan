@@ -7,6 +7,16 @@
 <div class="macos-profile-wrapper">
 
     {{-- ===== ALERTS FLASH ===== --}}
+    @if(session('error'))
+        <div class="macos-alert-banner alert-danger mb-3.5 w-100" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-triangle-fill text-danger fs-5"></i>
+                <span class="fw-semibold text-slate-800" style="font-size: 0.85rem;">{{ session('error') }}</span>
+            </div>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()" aria-label="Close"></button>
+        </div>
+    @endif
+
     @if(session('success_info'))
         <div class="macos-alert-banner alert-success mb-3.5 w-100" role="alert">
             <div class="d-flex align-items-center gap-2">
@@ -103,7 +113,7 @@
                                 <span>Phân quyền:</span>
                             </span>
                             <span class="text-slate-900 fw-bold" style="font-size: 0.82rem;">
-                                {{ $user->role === 'admin' ? 'Quản trị viên' : 'Nhân viên lễ tân' }}
+                                {{ $user->assignedRole?->name ?: ($user->role === 'admin' ? 'Quản trị viên' : 'Nhân viên lễ tân') }}
                             </span>
                         </div>
                     </div>
@@ -390,7 +400,7 @@
                 <div class="modal-form-group">
                     <label class="modal-field-label">Vai trò &amp; Phân quyền</label>
                     <div class="modal-input-wrap position-relative">
-                        <input type="text" class="modal-field-input input-readonly font-monospace" value="{{ $user->role === 'admin' ? 'Quản trị viên (Admin)' : 'Nhân viên lễ tân (Staff)' }}" readonly disabled>
+                        <input type="text" class="modal-field-input input-readonly font-monospace" value="{{ $user->assignedRole?->name ?: ($user->role === 'admin' ? 'Quản trị viên (Admin)' : 'Nhân viên lễ tân (Staff)') }}" readonly disabled>
                     </div>
                 </div>
 

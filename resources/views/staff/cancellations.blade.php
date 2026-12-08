@@ -19,6 +19,7 @@
 
     @if(session('success'))<div class="alert alert-success border-0 mb-3" role="status" style="border-radius: 12px;">{{ session('success') }}</div>@endif
     @if(session('error'))<div class="alert alert-danger border-0 mb-3" role="alert" style="border-radius: 12px;">{{ session('error') }}</div>@endif
+    @if($errors->any())<div class="alert alert-danger border-0 mb-3" role="alert" style="border-radius: 12px;">{{ $errors->first() }}</div>@endif
 
     <div class="d-flex gap-2 mb-3" role="tablist" aria-label="Danh sách hủy phòng và hoàn tiền">
         <button type="button" class="btn btn-sm btn-dark" data-cancellation-tab="cancellations" aria-selected="true">
@@ -128,6 +129,9 @@
                         </div>
                     </article>
                 @endforeach
+                <div class="card border-0 p-4 text-center text-muted" data-cancellation-empty hidden style="border-radius: 16px; border: 1px solid rgba(0,0,0,0.06) !important; background: #ffffff;">
+                    Không có booking phù hợp
+                </div>
             </div>
         @endif
     </div>
@@ -310,3 +314,22 @@
     </div>
 </div>
 @endsection
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('refundConfirm')?.addEventListener('show.bs.modal', () => {
+        const refInput = document.getElementById('refund-provider-reference');
+        if (refInput) refInput.value = '';
+    });
+    const syncMobileEmpty = () => {
+        const mobileCards = document.querySelectorAll('.cancellations-cards-mobile [data-cancellation-record]');
+        const mobileEmpty = document.querySelector('.cancellations-cards-mobile [data-cancellation-empty]');
+        if (!mobileEmpty) return;
+        const anyVisible = Array.from(mobileCards).some(el => !el.hidden);
+        mobileEmpty.hidden = anyVisible;
+    };
+    document.querySelector('[data-cancellation-search]')?.addEventListener('input', () => setTimeout(syncMobileEmpty, 0));
+    document.querySelector('[data-cancellation-status]')?.addEventListener('change', () => setTimeout(syncMobileEmpty, 0));
+});
+</script>
+@endpush

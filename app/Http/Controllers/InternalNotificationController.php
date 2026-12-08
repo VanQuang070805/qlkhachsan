@@ -50,9 +50,11 @@ class InternalNotificationController extends Controller
         $cleaningItems = $cleaningRooms->map(fn (Room $room): array => [
             'type' => 'cleaning',
             'title' => "Phòng {$room->room_number} cần dọn",
-            'message' => $room->status === Room::STATUS_OCCUPIED ? 'Khách đang lưu trú yêu cầu dọn phòng' : 'Phòng chờ hoàn tất dọn dẹp',
+            'message' => in_array($room->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true)
+                ? 'Khách đang lưu trú yêu cầu dọn phòng'
+                : 'Phòng chờ hoàn tất dọn dẹp',
             'time' => optional($room->cleaning_requested_at)?->toIso8601String(),
-            'url' => route($prefix.'.bookings', ['search' => $room->room_number]),
+            'url' => route($prefix.'.bookings', ['q' => $room->room_number]),
         ]);
 
         $items = $bookingItems

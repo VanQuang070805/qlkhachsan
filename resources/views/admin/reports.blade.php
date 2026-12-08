@@ -634,12 +634,12 @@ body.internal-shell {
   <div class="ds-kpi-row" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
     <div class="ds-kpi-card" style="min-height: 112px; padding: 16px 20px;">
       <p class="ds-kpi-label">Giá phòng bình quân</p>
-      <div class="ds-kpi-value" style="font-size: 22px;">{{ number_format($stats['adr'] ?? 0, 0, ',', '.') }} đ</div>
+      <div class="ds-kpi-value" style="font-size: 22px;">{{ $stats['adr'] === null ? 'Không áp dụng' : number_format($stats['adr'], 0, ',', '.').' đ' }}</div>
       <div class="ds-kpi-foot" style="margin-top: 8px;"><span class="ds-trend-desc">Trung bình mỗi đêm phòng phát sinh</span></div>
     </div>
     <div class="ds-kpi-card" style="min-height: 112px; padding: 16px 20px;">
       <p class="ds-kpi-label">Doanh thu trên mỗi phòng</p>
-      <div class="ds-kpi-value" style="font-size: 22px;">{{ number_format($stats['revpar'] ?? 0, 0, ',', '.') }} đ</div>
+      <div class="ds-kpi-value" style="font-size: 22px;">{{ $stats['revpar'] === null ? 'Không áp dụng' : number_format($stats['revpar'], 0, ',', '.').' đ' }}</div>
       <div class="ds-kpi-foot" style="margin-top: 8px;"><span class="ds-trend-desc">Trên tổng quỹ phòng khả dụng</span></div>
     </div>
     <div class="ds-kpi-card" style="min-height: 112px; padding: 16px 20px;">

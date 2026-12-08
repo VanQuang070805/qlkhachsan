@@ -82,10 +82,12 @@ class CustomerPortalApiController extends ApiController
         }
 
         $identity = trim((string) $request->input('email'));
+        $normalizedIdentity = mb_strtolower($identity);
         $user = User::query()
             ->where('role', 'customer')
-            ->where(function ($q) use ($identity) {
-                $q->where('email', $identity)->orWhere('username', $identity);
+            ->where(function ($q) use ($identity, $normalizedIdentity) {
+                $q->whereRaw('LOWER(email) = ?', [$normalizedIdentity])
+                    ->orWhere('username', $identity);
             })
             ->first();
 
@@ -142,6 +144,7 @@ class CustomerPortalApiController extends ApiController
 
     public function verifyEmail(Request $request)
     {
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $validator = Validator::make($request->all(), [
             'email' => ['required', 'email'],
             'otp' => ['required', 'string', 'size:6'],
@@ -151,7 +154,7 @@ class CustomerPortalApiController extends ApiController
             return $this->fail('VALIDATION_ERROR', 'Mã OTP hoặc email không hợp lệ.', 422, $validator->errors()->toArray());
         }
 
-        $user = User::where('email', $request->input('email'))->where('role', 'customer')->first();
+        $user = User::whereRaw('LOWER(email) = ?', [$request->input('email')])->where('role', 'customer')->first();
         if (! $user || ! $user->otp_code || ! $user->otp_expires_at || now()->greaterThan($user->otp_expires_at) || ! Hash::check((string) $request->input('otp'), $user->otp_code)) {
             return $this->fail('INVALID_OTP', 'Mã OTP không chính xác hoặc đã hết hạn.', 422);
         }
@@ -330,6 +333,19 @@ class CustomerPortalApiController extends ApiController
 
         $customer->update($validator->validated());
 
+        $syncedPayload = [
+            'id' => (int) $customer->id,
+            'fullname' => (string) $customer->fullname,
+            'email' => (string) $customer->email,
+            'phone' => (string) ($customer->phone ?? ''),
+            'role' => 'customer',
+            'verified' => (bool) $customer->verified,
+        ];
+        $request->session()->put([
+            'customer_user' => $syncedPayload,
+            'user' => $syncedPayload,
+        ]);
+
         return $this->ok([
             'id' => (int) $customer->id,
             'fullname' => (string) $customer->fullname,
@@ -410,16 +426,20 @@ class CustomerPortalApiController extends ApiController
             if (empty($customer->phone)) {
                 $customer->forceFill(['phone' => $resolvedPhone])->save();
             }
-            $reservedIds = Booking::reservedRoomIds($data['check_in'], $data['check_out']);
 
-            $availableRooms = Room::query()
+            // Lock candidate rooms first so concurrent requests serialize before checking reservations.
+            $candidateRooms = Room::query()
                 ->where('room_type_id', $roomType->id)
                 ->bookableForCheckIn($data['check_in'])
-                ->whereNotIn('id', $reservedIds)
                 ->orderBy('id')
                 ->lockForUpdate()
-                ->limit($roomCount)
                 ->get();
+
+            $reservedIds = Booking::reservedRoomIds($data['check_in'], $data['check_out']);
+            $availableRooms = $candidateRooms
+                ->reject(fn (Room $room) => $reservedIds->contains($room->id))
+                ->take($roomCount)
+                ->values();
 
             if ($availableRooms->count() < $roomCount) {
                 return null;
@@ -495,8 +515,32 @@ class CustomerPortalApiController extends ApiController
             return $this->fail('FORBIDDEN_BOOKING_ACCESS', 'Bạn không có quyền hủy đơn đặt phòng của khách khác.', 403);
         }
 
+        $willBeEligibleRefund = $record->isRefundEligible()
+            && min((float) $record->total_price, $record->successfulPaymentAmount()) > 0;
+
+        $rules = [
+            'reason' => ['nullable', 'string', 'max:500'],
+        ];
+        if ($willBeEligibleRefund) {
+            $rules['refund_bank_name'] = ['required', 'string', 'max:120'];
+            $rules['refund_account_number'] = ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-\s]{4,40}$/'];
+            $rules['refund_account_holder'] = ['required', 'string', 'max:150'];
+        } else {
+            $rules['refund_bank_name'] = ['nullable', 'string', 'max:120'];
+            $rules['refund_account_number'] = ['nullable', 'string', 'max:40'];
+            $rules['refund_account_holder'] = ['nullable', 'string', 'max:150'];
+        }
+        $validator = Validator::make($request->all(), $rules);
+        if ($validator->fails()) {
+            return $this->fail('VALIDATION_ERROR', 'Vui lòng cung cấp đầy đủ thông tin tài khoản nhận hoàn tiền hợp lệ.', 422, $validator->errors()->toArray());
+        }
+
         $reason = trim((string) $request->input('reason', '')) ?: null;
-        $cancelled = DB::transaction(function () use ($record, $reason) {
+        $bankName = trim((string) $request->input('refund_bank_name', '')) ?: null;
+        $bankAccount = trim((string) $request->input('refund_account_number', '')) ?: null;
+        $bankHolder = trim((string) $request->input('refund_account_holder', '')) ?: null;
+
+        $cancelled = DB::transaction(function () use ($record, $reason, $bankName, $bankAccount, $bankHolder) {
             $locked = Booking::lockForUpdate()->find($record->id);
             if (! $locked || ! in_array($locked->status, ['pending', 'confirmed'], true)) {
                 return null;
@@ -511,6 +555,9 @@ class CustomerPortalApiController extends ApiController
                 'cancellation_reason' => $reason,
                 'refund_status' => $refundAmount > 0 ? 'eligible' : 'none',
                 'refund_amount' => $refundAmount,
+                'refund_bank_name' => $refundAmount > 0 ? $bankName : null,
+                'refund_account_number' => $refundAmount > 0 ? $bankAccount : null,
+                'refund_account_holder' => $refundAmount > 0 ? $bankHolder : null,
             ]);
 
             return $locked;
@@ -520,7 +567,24 @@ class CustomerPortalApiController extends ApiController
             return $this->fail('BOOKING_CANNOT_BE_CANCELLED', 'Đơn đặt phòng ở trạng thái hiện tại không thể hủy.', 409);
         }
 
-        return $this->ok($this->formatBooking($cancelled->fresh('rooms.roomType')), 200, [
+        $freshCancelled = $cancelled->fresh('rooms.roomType');
+        if (! empty($freshCancelled->customer_email)) {
+            try {
+                \Illuminate\Support\Facades\Mail::to($freshCancelled->customer_email)
+                    ->send(new \App\Mail\BookingCancelledMail(
+                        $freshCancelled,
+                        (float) $freshCancelled->refund_amount > 0,
+                        (float) $freshCancelled->refund_amount
+                    ));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('API booking cancellation email failed', [
+                    'booking_id' => $freshCancelled->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $this->ok($this->formatBooking($freshCancelled), 200, [
             'Cache-Control' => 'private, no-store',
         ]);
     }
@@ -559,6 +623,11 @@ class CustomerPortalApiController extends ApiController
             $amount = (int) $record->check_out->diffInDays(Carbon::parse($newCheckOut));
         } else {
             $amount = (int) $request->input('amount', 0);
+        }
+
+        $maxAllowed = $mode === 'hours' ? 12 : 30;
+        if ($amount < 1 || $amount > $maxAllowed) {
+            return $this->fail('VALIDATION_ERROR', 'Thời lượng gia hạn phải từ 1 đến '.$maxAllowed.' '.($mode === 'hours' ? 'giờ' : 'ngày').'.', 422);
         }
 
         try {
@@ -618,6 +687,10 @@ class CustomerPortalApiController extends ApiController
         app(ExpirePendingBookingHolds::class)->expireIfDue($record);
         $record->refresh();
 
+        if ($record->isPaid()) {
+            return $this->fail('BOOKING_ALREADY_PAID', 'Đơn đặt phòng này đã hoàn tất thanh toán đặt cọc.', 409);
+        }
+
         if (! in_array($record->status, ['pending', 'confirmed'], true) || ($record->status === 'pending' && $record->paymentHoldExpired())) {
             return $this->fail('BOOKING_HOLD_EXPIRED', 'Đặt phòng đã hết thời gian giữ chỗ hoặc đã bị hủy.', 409);
         }
@@ -663,6 +736,7 @@ class CustomerPortalApiController extends ApiController
         }
 
         $validator = Validator::make($request->all(), [
+            'room_type_id' => ['sometimes', 'integer', 'min:1'],
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
             'comment' => ['required', 'string', 'max:1000'],
         ]);
@@ -670,30 +744,44 @@ class CustomerPortalApiController extends ApiController
             return $this->fail('VALIDATION_ERROR', 'Nội dung đánh giá không hợp lệ.', 422, $validator->errors()->toArray());
         }
 
-        $roomTypeId = (int) ($record->rooms->first()?->room_type_id ?? 0);
-        $review = DB::transaction(function () use ($record, $customer, $roomTypeId, $request): ?Review {
-            $locked = Booking::query()->lockForUpdate()->find($record->id);
-            if (! $locked || $locked->status !== 'completed') {
-                return null;
-            }
+        $bookingRoomTypeIds = $record->rooms->pluck('room_type_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        $requestedRoomTypeId = $request->filled('room_type_id') ? (int) $request->input('room_type_id') : (int) ($bookingRoomTypeIds->first() ?? 0);
+        if ($requestedRoomTypeId <= 0 || ! $bookingRoomTypeIds->contains($requestedRoomTypeId)) {
+            return $this->fail('INVALID_ROOM_TYPE', 'Hạng phòng không thuộc đơn đặt phòng này.', 422);
+        }
+        $roomTypeId = $requestedRoomTypeId;
 
-            $alreadyReviewed = Review::query()
-                ->where('booking_id', $locked->id)
-                ->where('user_id', $customer->id)
-                ->where('room_type_id', $roomTypeId)
-                ->exists();
-            if ($alreadyReviewed) {
-                return null;
-            }
+        try {
+            $review = DB::transaction(function () use ($record, $customer, $roomTypeId, $request): ?Review {
+                $locked = Booking::query()->lockForUpdate()->find($record->id);
+                if (! $locked || $locked->status !== 'completed') {
+                    return null;
+                }
 
-            return Review::create([
-                'booking_id' => $locked->id,
-                'user_id' => $customer->id,
-                'room_type_id' => $roomTypeId,
-                'rating' => (int) $request->input('rating'),
-                'comment' => trim((string) $request->input('comment')),
-            ]);
-        });
+                $alreadyReviewed = Review::query()
+                    ->where('booking_id', $locked->id)
+                    ->where('user_id', $customer->id)
+                    ->where('room_type_id', $roomTypeId)
+                    ->exists();
+                if ($alreadyReviewed) {
+                    return null;
+                }
+
+                return Review::create([
+                    'booking_id' => $locked->id,
+                    'user_id' => $customer->id,
+                    'room_type_id' => $roomTypeId,
+                    'rating' => (int) $request->input('rating'),
+                    'comment' => trim((string) $request->input('comment')),
+                ]);
+            });
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ((string) $e->getCode() === '23000' || str_contains(strtolower($e->getMessage()), 'unique')) {
+                $review = null;
+            } else {
+                throw $e;
+            }
+        }
 
         if (! $review) {
             return $this->fail(
@@ -773,6 +861,9 @@ class CustomerPortalApiController extends ApiController
             'payment_method' => $booking->payment_method,
             'total_price_vnd' => (int) round((float) $booking->total_price),
             'deposit_amount_vnd' => (int) round((float) $booking->deposit_amount),
+            'refund_status' => $booking->refund_status,
+            'refund_amount_vnd' => (int) round((float) ($booking->refund_amount ?? 0)),
+            'non_refund_reason' => $booking->nonRefundReason(),
             'rooms' => $booking->relationLoaded('rooms') ? $booking->rooms->map(fn (Room $r) => [
                 'id' => (int) $r->id,
                 'room_number' => (string) $r->room_number,
