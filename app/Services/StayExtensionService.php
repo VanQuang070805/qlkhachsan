@@ -140,26 +140,29 @@ class StayExtensionService
         $nextDay = $checkoutNoon->copy()->addDay()->toDateString();
         $checkout18h = $checkoutNoon->copy()->setTime(18, 0);
 
+        $activeSettings = PriceSetting::where('status', 1)->orderBy('start_date')->orderBy('id')->get();
+        $roomBasePrices = $rooms->map(fn (Room $room) => (float) ($room->roomType?->price ?? 0))->all();
+
         $dailyOptions = [];
+        $cumulativeNightPrice = 0.0;
+        $cursorDate = Carbon::parse($checkoutDate, 'Asia/Ho_Chi_Minh');
         for ($day = 1; $day <= $maxDays; $day++) {
-            $targetCheckout = Carbon::parse($checkoutDate)->addDays($day);
-            $nightPrice = round($rooms->sum(fn (Room $room) => PriceSetting::calculateTotalPrice(
-                (float) ($room->roomType?->price ?? 0),
-                $checkoutDate,
-                $targetCheckout->toDateString()
-            )), 2);
+            $nightDateString = $cursorDate->toDateString();
+            foreach ($roomBasePrices as $basePrice) {
+                $cumulativeNightPrice += PriceSetting::priceForNight($basePrice, $nightDateString, $activeSettings);
+            }
+            $cursorDate->addDay();
 
             $dailyOptions[(string) $day] = [
-                'added_amount' => max(0, round($nightPrice - $previousHourlyCharge, 2)),
-                'new_checkout' => '12:00 '.$targetCheckout->format('d/m/Y'),
+                'added_amount' => max(0, round($cumulativeNightPrice - $previousHourlyCharge, 2)),
+                'new_checkout' => '12:00 '.$cursorDate->format('d/m/Y'),
             ];
         }
 
         $oneNightAdded = $dailyOptions['1']['added_amount'] ?? max(0, round(
-            $rooms->sum(fn (Room $room) => PriceSetting::calculateTotalPrice(
-                (float) ($room->roomType?->price ?? 0),
-                $checkoutDate,
-                $nextDay
+            array_sum(array_map(
+                fn (float $basePrice) => PriceSetting::priceForNight($basePrice, $checkoutDate, $activeSettings),
+                $roomBasePrices
             )) - $previousHourlyCharge,
             2
         ));
@@ -300,7 +303,7 @@ class StayExtensionService
                 $message = 'Đã gia hạn đến '.$newDue->format('H:i d/m/Y').'.';
             } else {
                 $nightPrice = round($rooms->sum(fn (Room $room) => PriceSetting::calculateTotalPrice(
-                    (float) $room->roomType->price, $checkoutDate, $newCheckout
+                    (float) $room->roomType->price, $checkoutDate, $newCheckout, false
                 )), 2);
                 $addedAmount = max(0, round($nightPrice - $previousHourlyCharge, 2));
                 $booking->update([

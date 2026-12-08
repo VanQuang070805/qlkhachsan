@@ -308,6 +308,27 @@ class StayExtensionAndPricingTest extends TestCase
             ->assertSee('data-extend-pricing=', false);
     }
 
+    public function test_staff_board_loads_without_redirect_loop_when_an_overdue_checked_in_booking_has_past_checkout_date(): void
+    {
+        $receptionist = $this->internalUser('overdue-board-staff@example.com', 'receptionist');
+        [$customer, $booking, $room] = $this->bookingWithRoom('checked_in', 600000);
+        $room->update(['status' => Room::STATUS_OVERDUE]);
+        $booking->update([
+            'check_in' => now('Asia/Ho_Chi_Minh')->subDays(3)->toDateString(),
+            'check_out' => now('Asia/Ho_Chi_Minh')->subDay()->toDateString(),
+        ]);
+
+        // Must return 200 OK (never throw ValidationException from StayDates::validate and redirect-loop).
+        $this->asStaff($receptionist)->get(route('staff.bookings'))
+            ->assertOk()
+            ->assertSee($room->room_number);
+
+        // Staff extension on an overdue booking with past check_out date must also succeed cleanly.
+        $result = app(\App\Services\StayExtensionService::class)->extend($booking->id, 'days', 2, true);
+        $this->assertSame(now('Asia/Ho_Chi_Minh')->addDay()->toDateString(), $result['booking']->check_out->toDateString());
+        $this->assertSame(1200000.0, (float) $result['added_amount']);
+    }
+
     public function test_no_show_is_cancelled_at_the_end_of_the_checkin_window(): void
     {
         $this->travelTo(Carbon::parse('2026-10-04 17:59:00', 'Asia/Ho_Chi_Minh'));
