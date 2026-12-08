@@ -1183,9 +1183,10 @@
                 </button>
                 @if($permissions['bp_extend_stay'])
                     <button type="button" class="staff-action-btn staff-action-secondary btn-action" id="btn-action-extend" onclick="openExtendStayModal()">
-                        <i class="bi bi-calendar-plus"></i>
-                        <span>Gia hạn lưu trú</span>
+                        <i class="bi bi-calendar-plus" id="btn-action-extend-icon"></i>
+                        <span id="btn-action-extend-label">Gia hạn lưu trú</span>
                     </button>
+                    <div id="staff-extend-block-hint" class="d-none p-2 rounded-3 small" style="background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; line-height: 1.45;"></div>
                 @endif
             </div>
         </div>
@@ -1418,26 +1419,39 @@
                     <div class="text-muted small fw-semibold mb-1" style="color: #64748b;">Phòng cần gia hạn</div>
                     <div class="fw-bold fs-5" id="extend-room-label" style="color: #0f172a;">---</div>
                 </div>
-                <div class="mb-3">
-                    <label for="extend-mode" class="form-label fw-semibold" style="color: #334155; font-size: 0.85rem;">Hình thức gia hạn</label>
-                    <select id="extend-mode" class="form-select" onchange="syncExtendMode()" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
-                        <option value="hours">Theo giờ · 10% giá phòng/giờ</option>
-                        <option value="days">Theo ngày · giá phòng hiện tại</option>
-                    </select>
+                <div id="extend-blocked-alert" class="p-3 rounded d-none align-items-start gap-2" style="background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 0.86rem; border-radius: 10px;" role="alert">
+                    <i class="fa-solid fa-triangle-exclamation flex-shrink-0 mt-1" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-bold mb-1">Không thể gia hạn phòng này</div>
+                        <div id="extend-blocked-reason" style="line-height: 1.5;"></div>
+                    </div>
                 </div>
-                <div class="mb-3">
-                    <label for="extend-amount" class="form-label fw-semibold" id="extend-amount-label" style="color: #334155; font-size: 0.85rem;">Số giờ gia hạn</label>
-                    <input type="number" id="extend-amount" class="form-control" inputmode="numeric" step="1" min="1" max="12" value="1" required style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
-                    <div class="form-text" id="extend-help" style="color: #64748b; font-size: 0.8rem;">Tính 10% giá đêm/giờ đến 18:00; vượt mốc này hệ thống tính thành một đêm.</div>
+                <div id="extend-limit-alert" class="p-3 mb-3 rounded d-none align-items-start gap-2" style="background: #f0f9ff; border: 1px solid #bae6fd; color: #0369a1; font-size: 0.84rem; border-radius: 10px;">
+                    <i class="fa-solid fa-circle-info flex-shrink-0 mt-1" aria-hidden="true"></i>
+                    <span id="extend-limit-note"></span>
                 </div>
-                <div class="p-3 rounded d-flex align-items-center gap-2" style="background: #f0f9ff; border: 1px solid #e0f2fe; color: #0369a1; font-size: 0.84rem; border-radius: 10px;">
-                    <i class="fa-solid fa-circle-info flex-shrink-0"></i>
-                    <span>Hệ thống sẽ kiểm tra lịch trùng trước khi gia hạn theo ngày.</span>
+                <div id="extend-controls-wrap">
+                    <div class="mb-3">
+                        <label for="extend-mode" class="form-label fw-semibold" style="color: #334155; font-size: 0.85rem;">Hình thức gia hạn</label>
+                        <select id="extend-mode" class="form-select" onchange="syncExtendMode()" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
+                            <option value="hours">Theo giờ · 10% giá phòng/giờ</option>
+                            <option value="days">Theo ngày · giá phòng hiện tại</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="extend-amount" class="form-label fw-semibold" id="extend-amount-label" style="color: #334155; font-size: 0.85rem;">Số giờ gia hạn</label>
+                        <input type="number" id="extend-amount" class="form-control" inputmode="numeric" step="1" min="1" max="12" value="1" required style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.12); font-size: 0.9rem;">
+                        <div class="form-text" id="extend-help" style="color: #64748b; font-size: 0.8rem;">Tính 10% giá đêm/giờ đến 18:00; vượt mốc này hệ thống tính thành một đêm.</div>
+                    </div>
+                    <div id="extend-default-info" class="p-3 rounded d-flex align-items-center gap-2" style="background: #f0f9ff; border: 1px solid #e0f2fe; color: #0369a1; font-size: 0.84rem; border-radius: 10px;">
+                        <i class="fa-solid fa-circle-info flex-shrink-0"></i>
+                        <span>Hệ thống sẽ kiểm tra lịch trùng trước khi gia hạn theo giờ hoặc theo ngày.</span>
+                    </div>
                 </div>
             </div>
             <div class="modal-footer px-4 py-3 d-flex justify-content-end gap-2" style="background: #f8fafc; border-top: 1px solid rgba(0,0,0,0.06);">
-                <button type="button" class="btn btn-light px-4 fw-medium" data-bs-dismiss="modal" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.1); color: #334155; font-size: 0.88rem;">Hủy</button>
-                <button type="button" class="btn btn-primary px-4 fw-bold" onclick="submitExtendStay()" style="border-radius: 10px; font-size: 0.88rem;">
+                <button type="button" id="btn-cancel-extend-stay" class="btn btn-light px-4 fw-medium" data-bs-dismiss="modal" style="border-radius: 10px; border: 1px solid rgba(0,0,0,0.1); color: #334155; font-size: 0.88rem;">Hủy</button>
+                <button type="button" id="btn-submit-extend-stay" class="btn btn-primary px-4 fw-bold" onclick="submitExtendStay()" style="border-radius: 10px; font-size: 0.88rem;">
                     <i class="fa-solid fa-check me-1"></i> Xác nhận gia hạn
                 </button>
             </div>
@@ -2693,10 +2707,16 @@
         const btnCleaningRequestDone = document.getElementById('btn-action-cleaning-request-done');
         const btnMaintenanceStart = document.getElementById('btn-action-maintenance-start');
         const btnFaceId = document.getElementById('btn-action-face-id');
+        const extendBlockHint = document.getElementById('staff-extend-block-hint');
+        const extendIcon = document.getElementById('btn-action-extend-icon');
+        const extendLabel = document.getElementById('btn-action-extend-label');
 
         if (btnAvailable) { btnAvailable.style.display = 'none'; btnAvailable.disabled = false; }
         if (btnOccupied) { btnOccupied.style.display = 'none'; btnOccupied.disabled = false; }
         if (btnExtend) { btnExtend.style.display = 'none'; btnExtend.disabled = false; }
+        if (extendBlockHint) { extendBlockHint.classList.add('d-none'); extendBlockHint.textContent = ''; }
+        if (extendIcon) extendIcon.className = 'bi bi-calendar-plus';
+        if (extendLabel) extendLabel.textContent = 'Gia hạn lưu trú';
         if (btnCleaningDone) { btnCleaningDone.style.display = 'none'; btnCleaningDone.disabled = false; }
         if (btnMaintenanceDone) { btnMaintenanceDone.style.display = 'none'; btnMaintenanceDone.disabled = false; }
         if (btnCleaningRequestDone) { btnCleaningRequestDone.style.display = 'none'; btnCleaningRequestDone.disabled = false; }
@@ -2718,7 +2738,15 @@
             if (btnFaceId && selectedRoomData?.active_booking_id) btnFaceId.style.display = 'block';
             if (btnExtend) {
                 btnExtend.style.display = 'block';
-                btnExtend.disabled = !(selectedRoomData && parseInt(selectedRoomData.has_active_booking) > 0);
+                const hasActiveBooking = Boolean(selectedRoomData && parseInt(selectedRoomData.has_active_booking) > 0);
+                btnExtend.disabled = !hasActiveBooking;
+                const isBlocked = hasActiveBooking && selectedRoomData.extension_can_extend === false;
+                if (extendIcon) extendIcon.className = isBlocked ? 'bi bi-lock-fill' : 'bi bi-calendar-plus';
+                if (extendLabel) extendLabel.textContent = isBlocked ? 'Không thể gia hạn' : 'Gia hạn lưu trú';
+                if (extendBlockHint && isBlocked && selectedRoomData.extension_block_reason) {
+                    extendBlockHint.textContent = selectedRoomData.extension_block_reason;
+                    extendBlockHint.classList.remove('d-none');
+                }
             }
             if (btnCleaningRequestDone && selectedRoomData?.needs_cleaning) {
                 btnCleaningRequestDone.style.display = 'block';
@@ -2819,10 +2847,72 @@
             return;
         }
 
+        const canExtend = selectedRoomData.extension_can_extend !== false;
+        const blockReason = selectedRoomData.extension_block_reason || '';
+        const limitNote = selectedRoomData.extension_limit_note || '';
+        const blockedAlert = document.getElementById('extend-blocked-alert');
+        const blockedReasonEl = document.getElementById('extend-blocked-reason');
+        const limitAlert = document.getElementById('extend-limit-alert');
+        const limitNoteEl = document.getElementById('extend-limit-note');
+        const controlsWrap = document.getElementById('extend-controls-wrap');
+        const modeEl = document.getElementById('extend-mode');
+        const amountEl = document.getElementById('extend-amount');
+        const submitBtn = document.getElementById('btn-submit-extend-stay');
+        const cancelBtn = document.getElementById('btn-cancel-extend-stay');
+
         document.getElementById('extend-room-label').innerText = 'Phòng ' + selectedRoomData.room_number;
-        document.getElementById('extend-mode').value = 'hours';
-        document.getElementById('extend-amount').value = 1;
-        syncExtendMode();
+
+        if (!canExtend) {
+            if (blockedAlert) {
+                blockedAlert.classList.remove('d-none');
+                blockedAlert.classList.add('d-flex');
+            }
+            if (blockedReasonEl) {
+                blockedReasonEl.textContent = blockReason || 'Phòng hiện không đủ điều kiện gia hạn theo nghiệp vụ.';
+            }
+            if (limitAlert) {
+                limitAlert.classList.add('d-none');
+                limitAlert.classList.remove('d-flex');
+            }
+            if (controlsWrap) controlsWrap.classList.add('d-none');
+            if (modeEl) modeEl.disabled = true;
+            if (amountEl) amountEl.disabled = true;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.classList.add('d-none');
+            }
+            if (cancelBtn) cancelBtn.textContent = 'Đóng';
+        } else {
+            if (blockedAlert) {
+                blockedAlert.classList.add('d-none');
+                blockedAlert.classList.remove('d-flex');
+            }
+            if (controlsWrap) controlsWrap.classList.remove('d-none');
+            if (modeEl) {
+                modeEl.disabled = false;
+                modeEl.value = 'hours';
+            }
+            if (amountEl) {
+                amountEl.disabled = false;
+                amountEl.value = 1;
+            }
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('d-none');
+            }
+            if (cancelBtn) cancelBtn.textContent = 'Hủy';
+            if (limitAlert && limitNoteEl) {
+                if (limitNote) {
+                    limitNoteEl.textContent = limitNote;
+                    limitAlert.classList.remove('d-none');
+                    limitAlert.classList.add('d-flex');
+                } else {
+                    limitAlert.classList.add('d-none');
+                    limitAlert.classList.remove('d-flex');
+                }
+            }
+            syncExtendMode();
+        }
 
         const modal = new bootstrap.Modal(document.getElementById('extendStayModal'));
         modal.show();
@@ -2831,19 +2921,32 @@
     function syncExtendMode() {
         const mode = document.getElementById('extend-mode').value;
         const amount = document.getElementById('extend-amount');
+        const maxHours = Math.max(1, parseInt(selectedRoomData?.extension_max_hours || '12', 10) || 12);
+        const maxDays = Math.max(1, parseInt(selectedRoomData?.extension_max_days || '30', 10) || 30);
         document.getElementById('extend-amount-label').textContent = mode === 'hours' ? 'Số giờ gia hạn' : 'Số ngày gia hạn';
-        document.getElementById('extend-help').textContent = mode === 'hours' ? 'Tính 10% giá đêm/giờ đến 18:00; vượt mốc này hệ thống tính thành một đêm.' : 'Từ 1 đến 30 ngày, tính theo giá phòng hiện tại.';
-        amount.max = mode === 'hours' ? 12 : 30;
+        document.getElementById('extend-help').textContent = mode === 'hours'
+            ? 'Tính 10% giá đêm/giờ đến 18:00; vượt mốc này hệ thống tính thành một đêm.'
+            : `Từ 1 đến ${maxDays} ngày, tính theo giá phòng hiện tại.`;
+        amount.max = mode === 'hours' ? maxHours : maxDays;
+        if (Number(amount.value) > Number(amount.max)) {
+            amount.value = 1;
+        }
     }
 
     function submitExtendStay() {
         if (!INTERNAL_CAPABILITIES.bp_extend_stay) return;
         if (!selectedRoomId) return;
+        if (selectedRoomData && selectedRoomData.extension_can_extend === false) {
+            showToast(selectedRoomData.extension_block_reason || 'Phòng không thể gia hạn do đã có lịch đặt kế tiếp.', 'bg-warning text-dark');
+            return;
+        }
 
         const mode = document.getElementById('extend-mode').value;
         const amountInput = document.getElementById('extend-amount');
         const amount = parseInt(amountInput.value, 10);
-        const max = mode === 'hours' ? 12 : 30;
+        const max = mode === 'hours'
+            ? Math.max(1, parseInt(selectedRoomData?.extension_max_hours || '12', 10) || 12)
+            : Math.max(1, parseInt(selectedRoomData?.extension_max_days || '30', 10) || 30);
 
         if (!amount || amount < 1 || amount > max) {
             showToast(`Số ${mode === 'hours' ? 'giờ' : 'ngày'} gia hạn phải từ 1 đến ${max}.`, 'bg-warning text-dark');

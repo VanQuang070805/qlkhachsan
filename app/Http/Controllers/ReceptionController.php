@@ -277,6 +277,7 @@ class ReceptionController extends Controller
             }
         }
         $hourlyCheckoutAt = [];
+        $activeExtensionEligibilities = [];
         if ($activeCheckoutDates !== []) {
             $extensionLogs = DB::table('payment_logs')
                 ->whereIn('booking_id', array_keys($activeCheckoutDates))
@@ -297,6 +298,14 @@ class ReceptionController extends Controller
                     $hourlyCheckoutAt[$bookingId] = $metadata['due_at'];
                 }
             }
+
+            $stayExtensionService = app(\App\Services\StayExtensionService::class);
+            $activeBookings = Booking::with(['rooms', 'stayExtensionLogs'])
+                ->whereIn('id', array_keys($activeCheckoutDates))
+                ->get();
+            foreach ($activeBookings as $activeBooking) {
+                $activeExtensionEligibilities[(int) $activeBooking->id] = $stayExtensionService->inspectEligibility($activeBooking, true);
+            }
         }
 
         // Phân nhóm phòng theo tầng
@@ -307,6 +316,18 @@ class ReceptionController extends Controller
             if ($activeBookingId > 0) {
                 $rArray['active_scheduled_checkout_at'] = $hourlyCheckoutAt[$activeBookingId]
                     ?? Carbon::parse($rArray['active_check_out'], 'Asia/Ho_Chi_Minh')->setTime(12, 0)->toIso8601String();
+                $eligibility = $activeExtensionEligibilities[$activeBookingId] ?? null;
+                $rArray['extension_can_extend'] = $eligibility ? (bool) $eligibility['can_extend'] : true;
+                $rArray['extension_max_days'] = $eligibility ? (int) $eligibility['max_days'] : 30;
+                $rArray['extension_max_hours'] = $eligibility ? (int) $eligibility['max_hours'] : 12;
+                $rArray['extension_block_reason'] = $eligibility['reason'] ?? null;
+                $rArray['extension_limit_note'] = $eligibility['limit_note'] ?? null;
+            } else {
+                $rArray['extension_can_extend'] = false;
+                $rArray['extension_max_days'] = 0;
+                $rArray['extension_max_hours'] = 0;
+                $rArray['extension_block_reason'] = null;
+                $rArray['extension_limit_note'] = null;
             }
             // Lấy danh sách tiện ích
             $amenitiesSql = "

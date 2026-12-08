@@ -143,6 +143,14 @@
                         $isCompleted = $booking->status === 'completed';
                         $isUpcoming = in_array($booking->status, ['pending', 'confirmed', 'checked_in']);
                         $canExtend = $booking->status === 'checked_in';
+                        $extEligibility = $canExtend
+                            ? ($extensionEligibilities[$booking->id] ?? ['can_extend' => true, 'max_days' => 30, 'max_hours' => 12, 'reason' => null, 'limit_note' => null])
+                            : null;
+                        $isExtensionAllowed = (bool) ($extEligibility['can_extend'] ?? false);
+                        $extensionBlockReason = $extEligibility['reason'] ?? null;
+                        $extensionLimitNote = $extEligibility['limit_note'] ?? null;
+                        $extensionMaxDays = (int) ($extEligibility['max_days'] ?? 30);
+                        $extensionMaxHours = (int) ($extEligibility['max_hours'] ?? 12);
                         $checkinToken = $checkinTokens[$booking->id] ?? null;
                         $filterGroup = $isCancelled ? 'cancelled' : ($isCompleted ? 'completed' : 'upcoming');
                         $extensionHasError = (int) old('booking_id') === (int) $booking->id && $errors->hasAny(['mode', 'amount']);
@@ -228,6 +236,12 @@
                                     <span><i class="bi bi-calendar3" aria-hidden="true"></i> {{ $checkInFormatted }} - {{ $checkOutFormatted }} ({{ $nights }} đêm)</span>
                                     <span><i class="bi bi-people" aria-hidden="true"></i> {{ $booking->adult_count }} người lớn{{ $booking->child_count > 0 ? ', '.$booking->child_count.' trẻ em' : '' }}</span>
                                 </div>
+                                @if($canExtend && ! $isExtensionAllowed && $extensionBlockReason)
+                                    <div class="booking-extension-notice" role="status">
+                                        <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+                                        <span>{{ $extensionBlockReason }}</span>
+                                    </div>
+                                @endif
                             </div>
 
                             {{-- Giá & Hành động --}}
@@ -305,16 +319,22 @@
                                         @if($canExtend)
                                             <button
                                                 type="button"
-                                                class="booking-action-btn booking-action-btn--ghost"
+                                                class="booking-action-btn {{ $isExtensionAllowed ? 'booking-action-btn--ghost' : 'booking-action-btn--blocked' }}"
                                                 data-extension-open
                                                 data-booking-id="{{ $booking->id }}"
                                                 data-post-url="{{ route('booking.extend', $booking) }}"
                                                 data-room-name="{{ $roomNames }}"
                                                 data-checkout="{{ $booking->scheduledCheckoutAt()->format('H:i d/m/Y') }}"
+                                                data-can-extend="{{ $isExtensionAllowed ? 'true' : 'false' }}"
+                                                data-extend-reason="{{ $extensionBlockReason ?? '' }}"
+                                                data-extend-limit-note="{{ $extensionLimitNote ?? '' }}"
+                                                data-extend-max-days="{{ $extensionMaxDays }}"
+                                                data-extend-max-hours="{{ $extensionMaxHours }}"
                                                 data-auto-open="{{ $extensionHasError ? 'true' : 'false' }}"
+                                                @if(! $isExtensionAllowed && $extensionBlockReason) title="{{ $extensionBlockReason }}" @endif
                                             >
-                                                <i class="bi bi-calendar-plus" aria-hidden="true"></i>
-                                                <span>Gia hạn phòng</span>
+                                                <i class="bi {{ $isExtensionAllowed ? 'bi-calendar-plus' : 'bi-lock-fill' }}" aria-hidden="true"></i>
+                                                <span>{{ $isExtensionAllowed ? 'Gia hạn phòng' : 'Không thể gia hạn' }}</span>
                                             </button>
                                         @endif
 
@@ -484,14 +504,27 @@
                     <div class="fw-semibold" id="extensionRoomName">Chưa chọn phòng</div>
                     <div class="small text-secondary mt-1">Hạn trả hiện tại: <span id="extensionCheckout">Chưa cập nhật</span></div>
                 </div>
-                <label for="extensionMode" class="form-label fw-semibold">Hình thức gia hạn</label>
-                <select class="form-select mb-3" id="extensionMode" name="mode" required>
-                    <option value="hours" @selected(old('mode', 'hours') === 'hours')>Theo giờ · 10% giá phòng/giờ</option>
-                    <option value="days" @selected(old('mode') === 'days')>Theo ngày · giá phòng hiện tại</option>
-                </select>
-                <label for="extensionAmount" class="form-label fw-semibold" id="extensionAmountLabel">Số giờ gia hạn</label>
-                <input class="form-control" type="number" id="extensionAmount" name="amount" min="1" max="12" step="1" value="{{ old('amount', 1) }}" required inputmode="numeric" aria-describedby="extensionHelp extensionError">
-                <div class="form-text mt-2" id="extensionHelp">Tính 10% giá đêm/giờ đến 18:00; vượt mốc này hệ thống tính thành một đêm.</div>
+                <div class="p-3 rounded-3 border mb-2 extension-alert-box" id="extensionBlockedBox" style="background: #fff7ed; border-color: #fed7aa !important; color: #9a3412;" role="alert" hidden>
+                    <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+                    <div>
+                        <div class="fw-semibold mb-1" style="font-size: 13.5px;">Không thể gia hạn phòng này</div>
+                        <div class="small" id="extensionBlockedReason" style="line-height: 1.55;"></div>
+                    </div>
+                </div>
+                <div class="p-3 rounded-3 border mb-3 extension-alert-box" id="extensionLimitBox" style="background: #f0f9ff; border-color: #bae6fd !important; color: #0369a1;" hidden>
+                    <i class="bi bi-info-circle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+                    <div class="small" id="extensionLimitText" style="line-height: 1.5;"></div>
+                </div>
+                <div id="extensionControlsWrap">
+                    <label for="extensionMode" class="form-label fw-semibold">Hình thức gia hạn</label>
+                    <select class="form-select mb-3" id="extensionMode" name="mode" required>
+                        <option value="hours" @selected(old('mode', 'hours') === 'hours')>Theo giờ · 10% giá phòng/giờ</option>
+                        <option value="days" @selected(old('mode') === 'days')>Theo ngày · giá phòng hiện tại</option>
+                    </select>
+                    <label for="extensionAmount" class="form-label fw-semibold" id="extensionAmountLabel">Số giờ gia hạn</label>
+                    <input class="form-control" type="number" id="extensionAmount" name="amount" min="1" max="12" step="1" value="{{ old('amount', 1) }}" required inputmode="numeric" aria-describedby="extensionHelp extensionError">
+                    <div class="form-text mt-2" id="extensionHelp">Tính 10% giá đêm/giờ đến 18:00; vượt mốc này hệ thống tính thành một đêm.</div>
+                </div>
                 @if((int) old('booking_id') > 0 && $errors->hasAny(['mode', 'amount']))
                     <div class="small text-danger mt-2" id="extensionError" role="alert">{{ $errors->first('mode') ?: $errors->first('amount') }}</div>
                 @else
@@ -499,8 +532,8 @@
                 @endif
             </div>
             <div class="d-flex justify-content-end gap-2 px-4 py-3 border-top bg-light">
-                <button type="button" class="btn btn-outline-secondary rounded-pill px-4" onclick="closeModal('stayExtensionModal')">Hủy</button>
-                <button type="submit" class="btn btn-dark rounded-pill px-4 fw-semibold"><i class="bi bi-check2 me-1" aria-hidden="true"></i>Xác nhận gia hạn</button>
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-4" id="extensionCancelBtn" onclick="closeModal('stayExtensionModal')">Hủy</button>
+                <button type="submit" class="btn btn-dark rounded-pill px-4 fw-semibold" id="extensionSubmitBtn"><i class="bi bi-check2 me-1" aria-hidden="true"></i>Xác nhận gia hạn</button>
             </div>
         </form>
     </div>
@@ -1117,6 +1150,45 @@ a.booking-action-btn--danger {
     color: #be123c !important;
     border: 1px solid #fecdd3 !important;
 }
+.booking-action-btn--blocked,
+button.booking-action-btn--blocked {
+    background: #fff7ed !important;
+    color: #9a3412 !important;
+    border: 1px solid #fed7aa !important;
+}
+.booking-action-btn--blocked:hover,
+button.booking-action-btn--blocked:hover {
+    background: #ffedd5 !important;
+    color: #7c2d12 !important;
+}
+.booking-extension-notice {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: 12.5px;
+    line-height: 1.45;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+.booking-extension-notice i {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: #c2410c;
+}
+.extension-alert-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+.extension-alert-box[hidden],
+#extensionControlsWrap[hidden],
+#extensionSubmitBtn[hidden] {
+    display: none !important;
+}
 .booking-action-btn--reviewed,
 span.booking-action-btn--reviewed {
     background: #ecfdf5 !important;
@@ -1505,36 +1577,96 @@ document.addEventListener('keydown', (e) => {
 });
 
 function syncStayExtensionMode() {
+    const form = document.getElementById('stayExtensionForm');
     const mode = document.getElementById('extensionMode')?.value || 'hours';
     const amount = document.getElementById('extensionAmount');
     if (!amount) return;
     const hourly = mode === 'hours';
-    amount.max = hourly ? '12' : '30';
+    const maxHours = Math.max(1, parseInt(form?.dataset.maxHours || '12', 10) || 12);
+    const maxDays = Math.max(1, parseInt(form?.dataset.maxDays || '30', 10) || 30);
+    amount.max = hourly ? String(maxHours) : String(maxDays);
     document.getElementById('extensionAmountLabel').textContent = hourly ? 'Số giờ gia hạn' : 'Số ngày gia hạn';
     document.getElementById('extensionHelp').textContent = hourly
         ? 'Tính 10% giá đêm/giờ đến 18:00; vượt mốc này hệ thống tính thành một đêm.'
-        : 'Từ 1 đến 30 ngày, tính theo giá phòng hiện tại; chỉ xác nhận khi không trùng lịch đặt tiếp theo.';
+        : `Từ 1 đến ${maxDays} ngày, tính theo giá phòng hiện tại; chỉ xác nhận khi không trùng lịch đặt tiếp theo.`;
     if (Number(amount.value) > Number(amount.max)) amount.value = '1';
 }
+
+document.getElementById('stayExtensionForm')?.addEventListener('submit', (e) => {
+    if (e.currentTarget.dataset.canExtend === 'false') {
+        e.preventDefault();
+    }
+});
 
 document.getElementById('extensionMode')?.addEventListener('change', syncStayExtensionMode);
 document.querySelectorAll('[data-extension-open]').forEach((button) => {
     button.addEventListener('click', () => {
         const hasValidationError = button.dataset.autoOpen === 'true';
+        const canExtend = button.dataset.canExtend !== 'false';
+        const blockReason = button.dataset.extendReason || '';
+        const limitNote = button.dataset.extendLimitNote || '';
         const form = document.getElementById('stayExtensionForm');
+        const modeEl = document.getElementById('extensionMode');
+        const amountEl = document.getElementById('extensionAmount');
+        const controlsWrap = document.getElementById('extensionControlsWrap');
+        const blockedBox = document.getElementById('extensionBlockedBox');
+        const blockedReasonEl = document.getElementById('extensionBlockedReason');
+        const limitBox = document.getElementById('extensionLimitBox');
+        const limitTextEl = document.getElementById('extensionLimitText');
+        const submitBtn = document.getElementById('extensionSubmitBtn');
+        const cancelBtn = document.getElementById('extensionCancelBtn');
+        const errEl = document.getElementById('extensionError');
+
         form.action = button.dataset.postUrl;
+        form.dataset.canExtend = canExtend ? 'true' : 'false';
+        form.dataset.maxDays = button.dataset.extendMaxDays || '30';
+        form.dataset.maxHours = button.dataset.extendMaxHours || '12';
+
         document.getElementById('extensionBookingId').value = button.dataset.bookingId;
         document.getElementById('extensionRoomName').textContent = button.dataset.roomName || 'Chưa chọn phòng';
         document.getElementById('extensionCheckout').textContent = button.dataset.checkout || 'Chưa cập nhật';
-        if (!hasValidationError) {
-            document.getElementById('extensionMode').value = 'hours';
-            document.getElementById('extensionAmount').value = '1';
-            const errEl = document.getElementById('extensionError');
+
+        if (!canExtend) {
+            if (blockedBox) blockedBox.hidden = false;
+            if (blockedReasonEl) {
+                blockedReasonEl.textContent = blockReason || 'Phòng hiện không đủ điều kiện gia hạn theo nghiệp vụ.';
+            }
+            if (limitBox) limitBox.hidden = true;
+            if (controlsWrap) controlsWrap.hidden = true;
+            if (modeEl) modeEl.disabled = true;
+            if (amountEl) amountEl.disabled = true;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.hidden = true;
+            }
+            if (cancelBtn) cancelBtn.textContent = 'Đóng';
             if (errEl) errEl.hidden = true;
+        } else {
+            if (blockedBox) blockedBox.hidden = true;
+            if (controlsWrap) controlsWrap.hidden = false;
+            if (modeEl) modeEl.disabled = false;
+            if (amountEl) amountEl.disabled = false;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.hidden = false;
+            }
+            if (cancelBtn) cancelBtn.textContent = 'Hủy';
+            if (limitBox && limitTextEl) {
+                limitBox.hidden = !limitNote;
+                limitTextEl.textContent = limitNote;
+            }
+            if (!hasValidationError) {
+                if (modeEl) modeEl.value = 'hours';
+                if (amountEl) amountEl.value = '1';
+                if (errEl) errEl.hidden = true;
+            }
+            syncStayExtensionMode();
         }
-        syncStayExtensionMode();
+
         openModalHelper('stayExtensionModal');
-        setTimeout(() => document.getElementById('extensionAmount')?.focus(), 0);
+        if (canExtend) {
+            setTimeout(() => amountEl?.focus(), 0);
+        }
     });
 });
 document.querySelector('[data-extension-open][data-auto-open="true"]')?.click();

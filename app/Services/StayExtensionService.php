@@ -13,6 +13,139 @@ use Illuminate\Support\Str;
 
 class StayExtensionService
 {
+    /**
+     * Đánh giá trước khả năng gia hạn lưu trú của một booking đang ở.
+     * Giúp giao diện khóa chọn/nhập và hiển thị ngay lý do khi phòng đã có lịch đặt kế tiếp.
+     */
+    public function inspectEligibility(Booking $booking, bool $isStaff = false): array
+    {
+        if ($booking->status !== 'checked_in') {
+            return [
+                'can_extend' => false,
+                'max_days' => 0,
+                'max_hours' => 0,
+                'reason' => 'Chỉ booking đã nhận phòng mới được gia hạn.',
+                'limit_note' => null,
+                'next_booking_check_in' => null,
+            ];
+        }
+
+        $rooms = $booking->relationLoaded('rooms')
+            ? $booking->rooms
+            : $booking->rooms()->get();
+
+        if ($rooms->isEmpty() || $rooms->contains(fn (Room $room) => ! in_array($room->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true))) {
+            return [
+                'can_extend' => false,
+                'max_days' => 0,
+                'max_hours' => 0,
+                'reason' => 'Phòng chưa ở trạng thái lưu trú để gia hạn.',
+                'limit_note' => null,
+                'next_booking_check_in' => null,
+            ];
+        }
+
+        $checkoutDate = $booking->check_out->toDateString();
+        $checkoutNoon = Carbon::parse($checkoutDate, 'Asia/Ho_Chi_Minh')->setTime(12, 0);
+        $currentDue = $booking->scheduledCheckoutAt();
+
+        if (! $isStaff && now('Asia/Ho_Chi_Minh')->gt($currentDue)) {
+            return [
+                'can_extend' => false,
+                'max_days' => 0,
+                'max_hours' => 0,
+                'reason' => 'Đã quá thời điểm trả phòng ('.$currentDue->format('H:i d/m/Y').'); vui lòng liên hệ lễ tân để được hỗ trợ.',
+                'limit_note' => null,
+                'next_booking_check_in' => null,
+            ];
+        }
+
+        $roomIds = $rooms->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $earliestNextCheckIn = $this->findEarliestFollowingCheckIn($roomIds, $checkoutDate, (int) $booking->id);
+
+        if ($earliestNextCheckIn !== null && $earliestNextCheckIn <= $checkoutDate) {
+            $formattedDate = $checkoutNoon->format('d/m/Y');
+
+            return [
+                'can_extend' => false,
+                'max_days' => 0,
+                'max_hours' => 0,
+                'reason' => "Phòng đã có lịch đặt kế tiếp nhận vào ngày {$formattedDate} nên không thể gia hạn theo giờ hay theo ngày. Vui lòng trả phòng trước 12:00 ngày {$formattedDate}.",
+                'limit_note' => null,
+                'next_booking_check_in' => $earliestNextCheckIn,
+            ];
+        }
+
+        $nextDay = $checkoutNoon->copy()->addDay()->toDateString();
+        $immediateReserved = Booking::reservedRoomIds($checkoutDate, $nextDay, (int) $booking->id);
+        if ($immediateReserved->intersect($roomIds)->isNotEmpty()) {
+            $formattedDate = $checkoutNoon->format('d/m/Y');
+
+            return [
+                'can_extend' => false,
+                'max_days' => 0,
+                'max_hours' => 0,
+                'reason' => "Phòng đã có lịch đặt kế tiếp nhận vào ngày {$formattedDate} nên không thể gia hạn theo giờ hay theo ngày. Vui lòng trả phòng trước 12:00 ngày {$formattedDate}.",
+                'limit_note' => null,
+                'next_booking_check_in' => $checkoutDate,
+            ];
+        }
+
+        if ($earliestNextCheckIn !== null && $earliestNextCheckIn > $checkoutDate) {
+            $daysUntilNext = (int) Carbon::parse($checkoutDate)->diffInDays(Carbon::parse($earliestNextCheckIn));
+            $maxDays = min(30, max(1, $daysUntilNext));
+            $formattedNext = Carbon::parse($earliestNextCheckIn)->format('d/m/Y');
+
+            return [
+                'can_extend' => true,
+                'max_days' => $maxDays,
+                'max_hours' => 12,
+                'reason' => null,
+                'limit_note' => "Phòng đã có lịch đặt kế tiếp từ ngày {$formattedNext}, chỉ hỗ trợ gia hạn theo ngày tối đa {$maxDays} ngày (trả phòng trước 12:00 ngày {$formattedNext}).",
+                'next_booking_check_in' => $earliestNextCheckIn,
+            ];
+        }
+
+        return [
+            'can_extend' => true,
+            'max_days' => 30,
+            'max_hours' => 12,
+            'reason' => null,
+            'limit_note' => null,
+            'next_booking_check_in' => null,
+        ];
+    }
+
+    /**
+     * Tìm ngày nhận phòng sớm nhất của các đơn đặt phòng kế tiếp trên cùng phòng.
+     */
+    private function findEarliestFollowingCheckIn(array $roomIds, string $checkoutDate, int $excludeBookingId): ?string
+    {
+        if ($roomIds === []) {
+            return null;
+        }
+
+        $bookingModel = new Booking;
+        $holdColumn = 'bookings.'.($bookingModel->getUpdatedAtColumn() ?: $bookingModel->getCreatedAtColumn());
+
+        $earliest = DB::table('booking_rooms')
+            ->join('bookings', 'bookings.id', '=', 'booking_rooms.booking_id')
+            ->whereIn('booking_rooms.room_id', $roomIds)
+            ->where('bookings.id', '!=', $excludeBookingId)
+            ->whereNotIn('bookings.status', ['cancelled', 'completed'])
+            ->whereDate('bookings.check_out', '>', $checkoutDate)
+            ->where(function ($query) use ($holdColumn) {
+                $query->whereIn('bookings.status', ['confirmed', 'checked_in'])
+                    ->orWhere('bookings.payment_status', 'paid')
+                    ->orWhere(fn ($pending) => $pending
+                        ->where('bookings.status', 'pending')
+                        ->where($holdColumn, '>', now()->subMinutes(Booking::PAYMENT_HOLD_MINUTES)));
+            })
+            ->min('bookings.check_in');
+
+        return $earliest ? Carbon::parse($earliest)->toDateString() : null;
+    }
+
     public function extend(int $bookingId, string $mode, int $amount, bool $isStaff = false): array
     {
         if (! in_array($mode, ['hours', 'days'], true) || $amount < 1 || $amount > ($mode === 'hours' ? 12 : 30)) {
@@ -57,7 +190,13 @@ class StayExtensionService
 
             $reserved = Booking::reservedRoomIds($checkoutDate, $conflictEnd, $booking->id);
             if ($reserved->intersect($rooms->pluck('id'))->isNotEmpty()) {
-                throw new DomainException('Phòng đã có booking trong ngày gia hạn; vui lòng chọn thời gian khác.');
+                $immediateReserved = Booking::reservedRoomIds($checkoutDate, $nextDay, $booking->id);
+                if ($immediateReserved->intersect($rooms->pluck('id'))->isNotEmpty()) {
+                    $formattedDate = $checkoutNoon->format('d/m/Y');
+                    throw new DomainException("Phòng đã có lịch đặt kế tiếp nhận vào ngày {$formattedDate} nên không thể gia hạn theo giờ hay theo ngày. Vui lòng trả phòng trước 12:00 ngày {$formattedDate}.");
+                }
+
+                throw new DomainException('Phòng đã có lịch đặt trong khoảng ngày gia hạn; vui lòng chọn số ngày ngắn hơn.');
             }
 
             $previousHourlyCharge = round((float) $hourlyLogs->sum('amount'), 2);

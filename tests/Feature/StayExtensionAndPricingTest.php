@@ -184,6 +184,74 @@ class StayExtensionAndPricingTest extends TestCase
         ])->assertRedirect()->assertSessionHasErrors('amount');
     }
 
+    public function test_customer_portal_locks_extension_and_displays_reason_when_checkout_day_has_next_booking(): void
+    {
+        [$customer, $booking, $room] = $this->bookingWithRoom('checked_in', 600000);
+        $checkoutDate = $booking->check_out->toDateString();
+        $formattedCheckout = $booking->check_out->format('d/m/Y');
+
+        $following = $this->booking(
+            $this->customer('same-day-turnover@example.com'),
+            'confirmed',
+            $checkoutDate,
+            $booking->check_out->copy()->addDay()->toDateString(),
+            600000
+        );
+        $following->rooms()->attach($room->id);
+
+        $expectedReason = "Phòng đã có lịch đặt kế tiếp nhận vào ngày {$formattedCheckout} nên không thể gia hạn theo giờ hay theo ngày. Vui lòng trả phòng trước 12:00 ngày {$formattedCheckout}.";
+
+        $this->asCustomer($customer)->get(route('booking.mine'))
+            ->assertOk()
+            ->assertSee('data-can-extend="false"', false)
+            ->assertSee('Không thể gia hạn')
+            ->assertSee($expectedReason)
+            ->assertSee('id="extensionBlockedBox"', false)
+            ->assertSee('id="extensionControlsWrap"', false);
+
+        // Staff eligibility check also blocks extension up front when 9->10 is booked.
+        $staffEligibility = app(\App\Services\StayExtensionService::class)->inspectEligibility($booking->fresh('rooms'), true);
+        $this->assertFalse($staffEligibility['can_extend']);
+        $this->assertSame(0, $staffEligibility['max_days']);
+        $this->assertSame(0, $staffEligibility['max_hours']);
+        $this->assertSame($expectedReason, $staffEligibility['reason']);
+
+        // Direct POST attempts for both hourly and daily extensions are also rejected.
+        $this->asCustomer($customer)->post(route('booking.extend', $booking), [
+            'booking_id' => $booking->id, 'mode' => 'hours', 'amount' => 1,
+        ])->assertRedirect()->assertSessionHasErrors('amount');
+
+        $this->asCustomer($customer)->post(route('booking.extend', $booking), [
+            'booking_id' => $booking->id, 'mode' => 'days', 'amount' => 1,
+        ])->assertRedirect()->assertSessionHasErrors('amount');
+    }
+
+    public function test_customer_portal_caps_max_days_when_following_booking_is_one_day_later(): void
+    {
+        [$customer, $booking, $room] = $this->bookingWithRoom('checked_in', 600000);
+        $nextCheckIn = $booking->check_out->copy()->addDay();
+        $formattedNext = $nextCheckIn->format('d/m/Y');
+
+        $following = $this->booking(
+            $this->customer('next-day-cap@example.com'),
+            'confirmed',
+            $nextCheckIn->toDateString(),
+            $nextCheckIn->copy()->addDay()->toDateString(),
+            600000
+        );
+        $following->rooms()->attach($room->id);
+
+        $this->asCustomer($customer)->get(route('booking.mine'))
+            ->assertOk()
+            ->assertSee('data-can-extend="true"', false)
+            ->assertSee('data-extend-max-days="1"', false)
+            ->assertSee("chỉ hỗ trợ gia hạn theo ngày tối đa 1 ngày (trả phòng trước 12:00 ngày {$formattedNext})", false);
+
+        $staffEligibility = app(\App\Services\StayExtensionService::class)->inspectEligibility($booking->fresh('rooms'), true);
+        $this->assertTrue($staffEligibility['can_extend']);
+        $this->assertSame(1, $staffEligibility['max_days']);
+    }
+
     public function test_no_show_is_cancelled_at_the_end_of_the_checkin_window(): void
     {
         $this->travelTo(Carbon::parse('2026-10-04 17:59:00', 'Asia/Ho_Chi_Minh'));

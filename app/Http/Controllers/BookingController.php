@@ -328,7 +328,23 @@ class BookingController extends Controller
                 $booking->id => $tokens->qrPayload($booking),
             ]);
 
-        return view('booking.my_bookings', compact('bookings', 'bookingCounts', 'checkinTokens', 'status', 'q', 'roomTypeId', 'roomTypes'));
+        $stayExtensionService = app(\App\Services\StayExtensionService::class);
+        $extensionEligibilities = $bookings->getCollection()
+            ->filter(fn (Booking $booking) => $booking->status === 'checked_in')
+            ->mapWithKeys(fn (Booking $booking) => [
+                $booking->id => $stayExtensionService->inspectEligibility($booking, false),
+            ]);
+
+        return view('booking.my_bookings', compact(
+            'bookings',
+            'bookingCounts',
+            'checkinTokens',
+            'extensionEligibilities',
+            'status',
+            'q',
+            'roomTypeId',
+            'roomTypes'
+        ));
     }
 
     public function extendCustomerStay(Request $request, Booking $booking)
