@@ -383,6 +383,13 @@ class AuthController extends Controller
             ]);
         }
 
+        if (! $user->verified) {
+            session(['verify_email' => $user->email]);
+            throw ValidationException::withMessages([
+                'email' => 'Tài khoản chưa xác thực OTP đăng ký. Vui lòng hoàn tất xác thực email trước khi đặt lại mật khẩu.',
+            ]);
+        }
+
         session(['reset_email' => $user->email, 'last_otp_sent' => time()]);
         [$otp, $expiresAt] = $this->generateOtp();
 

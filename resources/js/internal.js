@@ -155,11 +155,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Keep the booking destination visually identical in both internal portals.
-    document.querySelectorAll('.workspace-sidebar a[href*="/staff/bookings"] i, .workspace-sidebar a[href*="/admin/bookings"] i').forEach(icon => {
-        icon.className = 'bi bi-calendar2-check';
-    });
-
     window.animateInternalRoomLayout = mutate => {
         const rooms = document.querySelectorAll('.room-card-wrapper');
         if (reduceMotion || !rooms.length) { mutate(); return; }

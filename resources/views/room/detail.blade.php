@@ -13,7 +13,12 @@
     $maxAdults = (int) $room->max_adults;
     $maxChildren = (int) $room->max_children;
     $isInsufficient = ($adults + $children) > $maxCapacity || $adults > $maxAdults || ($children > 0 && $children > $maxChildren);
-    $roomsNeeded = $isInsufficient ? (int)ceil(($adults + $children) / max($maxCapacity, 1)) : 1;
+    $roomsNeeded = max(
+        1,
+        (int) ceil($adults / max($maxAdults, 1)),
+        $children > 0 ? (int) ceil($children / max($maxChildren, 1)) : 1,
+        (int) ceil(($adults + $children) / max($maxCapacity, 1))
+    );
     $multiRoomMode = $roomsNeeded > 1;
 
     $heroPhoto = $room->image_url;
@@ -550,6 +555,8 @@ async function refreshAvailability() {
                 const firstErr = payload?.message
                     || Object.values(payload?.errors || {}).flat()[0]
                     || 'Khoảng ngày lưu trú không hợp lệ (tối đa 30 đêm trong 365 ngày tới).';
+                const errEl = document.getElementById('capacityErrorMsg');
+                const bookButton = document.getElementById('btnBook');
                 if (errEl) {
                     errEl.textContent = firstErr;
                     errEl.classList.remove('d-none');

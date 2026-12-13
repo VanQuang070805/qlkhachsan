@@ -268,6 +268,12 @@ class StayExtensionService
             $newCheckout = $mode === 'days'
                 ? $booking->check_out->copy()->addDays($amount)->toDateString()
                 : ($convertToNight ? $nextDay : $checkoutDate);
+            $proposedDueAt = ($mode === 'hours' && ! $convertToNight && $newDue)
+                ? $newDue
+                : Carbon::parse($newCheckout, 'Asia/Ho_Chi_Minh')->setTime(12, 0);
+            if ($isStaff && ! $proposedDueAt->gt(now('Asia/Ho_Chi_Minh'))) {
+                throw new DomainException('Thời lượng gia hạn chưa vượt quá thời điểm hiện tại. Vui lòng chọn số giờ hoặc số ngày dài hơn.');
+            }
             $requiresOvernight = $mode === 'days' || $convertToNight;
             $conflictEnd = $requiresOvernight
                 ? $newCheckout

@@ -63,8 +63,12 @@ class InternalNotificationController extends Controller
             ->values()
             ->take(10);
 
+        $pendingCleaningCount = Room::query()
+            ->where('needs_cleaning', true)
+            ->count();
+
         return response()->json([
-            'unread_count' => (clone $bookingQuery)->where($createdColumn, '>', $seen)->count() + $cleaningRooms->count(),
+            'unread_count' => (clone $bookingQuery)->where($createdColumn, '>', $seen)->count() + $pendingCleaningCount,
             'items' => $items,
         ])->header('Cache-Control', 'private, no-store');
     }

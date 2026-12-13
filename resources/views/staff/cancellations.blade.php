@@ -251,7 +251,7 @@
                         ) ? 'admin' : 'staff';
                     @endphp
                     <button type="button" class="btn btn-sm btn-dark d-inline-flex align-items-center gap-2 px-3 py-2 fw-semibold flex-shrink-0" data-bs-toggle="modal" data-bs-target="#refundConfirm" data-refund-url="{{ route($refundPrefix.'.bookings.refund', $c->id) }}" data-refund-name="{{ $c->customer_name }}" data-refund-amount="{{ number_format($c->refund_amount, 0, ',', '.') }} đ" data-refund-bank="{{ $c->refund_bank_name ?? '' }}" data-refund-account="{{ $c->refund_account_number ?? '' }}" data-refund-holder="{{ $c->refund_account_holder ?? '' }}" style="border-radius: 999px; background: #070709; font-size: 0.78rem; border: none; white-space: nowrap;">
-                        <i class="bi bi-check2-circle text-success"></i>
+                        <i class="bi bi-check2-circle text-white"></i>
                         <span>Xác nhận đã hoàn</span>
                     </button>
                 @endif

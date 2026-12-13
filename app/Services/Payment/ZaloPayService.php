@@ -26,7 +26,8 @@ class ZaloPayService
             return route('payment.error', $booking->id);
         }
 
-        $appTransId = date('ymd') . '_' . $booking->id . '_' . time();
+        $purposeTag = $purpose === 'checkout' ? 'co' : 'dp';
+        $appTransId = date('ymd') . '_' . $booking->id . '_' . $purposeTag . '_' . time();
         $appTime    = (int) round(microtime(true) * 1000);
         $amount     = $amount ?? (int) $booking->deposit_amount;
         $returnUrl  = (string) (config('payment.zalopay.redirect_url') ?: route('payment.zalopay.return', [

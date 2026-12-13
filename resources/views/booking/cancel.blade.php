@@ -194,7 +194,8 @@
 
 {{-- Custom Confirmation Modal --}}
 <div class="cancel-modal-backdrop" id="cancelModal" aria-hidden="true" role="dialog" aria-labelledby="cancelModalTitle" aria-modal="true">
-    <div class="cancel-modal-card">
+    <div class="cancel-modal-card" style="position: relative; max-height: calc(100dvh - 32px); overflow-y: auto;">
+        <button type="button" aria-label="Đóng hộp thoại" onclick="document.getElementById('cancelModalKeep')?.click()" style="position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border-radius: 9px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 1.2rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">&times;</button>
         <div class="cancel-modal-icon">
             <i class="bi bi-exclamation-triangle"></i>
         </div>
@@ -238,7 +239,7 @@
 }
 .cancel-modal-title { margin: 0 0 8px; font-size: 18px; font-weight: 700; color: #0f172a; }
 .cancel-modal-message { margin: 0 0 24px; font-size: 13.5px; line-height: 1.55; color: #64748b; }
-.cancel-modal-actions { display: flex; gap: 12px; justify-content: center; }
+.cancel-modal-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .cancel-modal-btn {
     padding: 10px 22px; border-radius: 999px;
     font-size: 13px; font-weight: 600;

@@ -91,7 +91,7 @@ class VietQRService
         $existing = \App\Models\PaymentLog::where('booking_id', $booking->id)
             ->where('gateway', 'vietqr')
             ->where('status', 'pending')
-            ->where('reference_code', 'like', 'CO%')->where('created_at', '>=', now()->subMinutes(30))
+            ->where('reference_code', 'like', 'CO%')->where('created_at', '>=', now()->subMinutes(15))
             ->first();
 
         if ($existing) {

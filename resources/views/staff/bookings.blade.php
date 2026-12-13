@@ -1556,6 +1556,23 @@
         background: #ffffff !important;
         border-bottom: 1px solid rgba(15, 23, 42, 0.07) !important;
     }
+    .modal .modal-header {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 12px !important;
+    }
+    .modal .modal-header .modal-title {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        text-align: left !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+    .modal .modal-header .btn-close {
+        flex: 0 0 auto !important;
+    }
     #walkinCheckinModal .modal-body {
         padding: 22px 24px !important;
         background: #ffffff !important;
@@ -2600,9 +2617,13 @@
             document.querySelectorAll('.room-card').forEach(el => el.classList.remove('selected'));
             element.classList.add('selected');
 
+            if (detailCloseTimer) {
+                clearTimeout(detailCloseTimer);
+                detailCloseTimer = null;
+            }
             document.getElementById('empty-detail-panel').style.display = 'none';
             document.getElementById('room-detail-panel').style.display = 'flex';
-                document.getElementById('room-detail-panel').classList.add('is-open');
+            document.getElementById('room-detail-panel').classList.add('is-open');
             document.getElementById('single-room-container').style.display = 'block';
             document.getElementById('multi-room-container').style.display = 'none';
 
@@ -2701,11 +2722,22 @@
         }
     }
 
+    let detailCloseTimer = null;
+
     function closeDetailPanel() {
         const panel = document.getElementById('room-detail-panel');
+        if (detailCloseTimer) {
+            clearTimeout(detailCloseTimer);
+            detailCloseTimer = null;
+        }
         setRoomDetailOpen(false);
         panel.classList.remove('is-open');
-        setTimeout(() => panel.style.display = 'none', 220);
+        detailCloseTimer = setTimeout(() => {
+            if (!panel.classList.contains('is-open')) {
+                panel.style.display = 'none';
+            }
+            detailCloseTimer = null;
+        }, 220);
         document.getElementById('empty-detail-panel').style.display = 'none';
         document.getElementById('single-room-container').style.display = 'block';
         document.getElementById('multi-room-container').style.display = 'none';
@@ -2747,15 +2779,15 @@
             const hasTodayBooking = selectedRoomData && parseInt(selectedRoomData.has_today_booking) > 0;
             const canCheckInSelectedRoom = INTERNAL_CAPABILITIES.bp_checkin_checkout
                 && (hasTodayBooking || INTERNAL_CAPABILITIES.bp_create_booking);
-            if (btnOccupied && canCheckInSelectedRoom) btnOccupied.style.display = 'block';
+            if (btnOccupied && canCheckInSelectedRoom) btnOccupied.style.display = 'inline-flex';
             if (btnMaintenanceStart && currentStatus === 'available' && !hasTodayBooking && INTERNAL_CAPABILITIES.bp_clean_status) {
-                btnMaintenanceStart.style.display = 'block';
+                btnMaintenanceStart.style.display = 'inline-flex';
             }
         } else if (isOccupied) {
-            if (btnAvailable) btnAvailable.style.display = 'block';
-            if (btnFaceId && selectedRoomData?.active_booking_id) btnFaceId.style.display = 'block';
+            if (btnAvailable) btnAvailable.style.display = 'inline-flex';
+            if (btnFaceId && selectedRoomData?.active_booking_id) btnFaceId.style.display = 'inline-flex';
             if (btnExtend) {
-                btnExtend.style.display = 'block';
+                btnExtend.style.display = 'inline-flex';
                 const hasActiveBooking = Boolean(selectedRoomData && parseInt(selectedRoomData.has_active_booking) > 0);
                 btnExtend.disabled = !hasActiveBooking;
                 const isBlocked = hasActiveBooking && selectedRoomData.extension_can_extend === false;
@@ -2763,12 +2795,12 @@
                 if (extendLabel) extendLabel.textContent = isBlocked ? 'Không thể gia hạn' : 'Gia hạn lưu trú';
             }
             if (btnCleaningRequestDone && selectedRoomData?.needs_cleaning) {
-                btnCleaningRequestDone.style.display = 'block';
+                btnCleaningRequestDone.style.display = 'inline-flex';
             }
         } else if (currentStatus === 'cleaning') {
-            if (btnCleaningDone) btnCleaningDone.style.display = 'block';
+            if (btnCleaningDone) btnCleaningDone.style.display = 'inline-flex';
         } else if (currentStatus === 'maintenance') {
-            if (btnMaintenanceDone) btnMaintenanceDone.style.display = 'block';
+            if (btnMaintenanceDone) btnMaintenanceDone.style.display = 'inline-flex';
         }
     }
 

@@ -142,11 +142,36 @@ class AdminPortalApiController extends ApiController
         }
 
         $payload = $validator->validated();
+        $structuralChanged = (array_key_exists('room_number', $payload) && (string) $payload['room_number'] !== (string) $room->room_number)
+            || (array_key_exists('room_type_id', $payload) && (int) $payload['room_type_id'] !== (int) $room->room_type_id)
+            || (array_key_exists('floor', $payload) && (int) $payload['floor'] !== (int) $room->floor);
+        if ($structuralChanged) {
+            $hasActiveBooking = Booking::query()
+                ->whereHas('rooms', fn ($q) => $q->where('rooms.id', $room->id))
+                ->where(function ($q) {
+                    $q->whereIn('status', ['confirmed', 'checked_in'])
+                        ->orWhere(function ($pending) {
+                            $pending->where('status', 'pending')
+                                ->where(function ($live) {
+                                    $live->where('payment_status', 'paid')
+                                        ->orWhere('updated_at', '>=', now()->subMinutes(Booking::PAYMENT_HOLD_MINUTES));
+                                });
+                        });
+                })
+                ->exists();
+            if ($hasActiveBooking) {
+                return $this->fail('ROOM_HAS_ACTIVE_BOOKING', 'Không thể đổi số phòng, tầng hoặc hạng phòng khi phòng đang có đặt chỗ hoạt động.', 409);
+            }
+        }
         if (($payload['status'] ?? null) === Room::STATUS_MAINTENANCE) {
             $today = now('Asia/Ho_Chi_Minh')->toDateString();
-            $tomorrow = now('Asia/Ho_Chi_Minh')->addDay()->toDateString();
-            if (Booking::reservedRoomIds($today, $tomorrow)->contains($room->id)) {
-                return $this->fail('ROOM_RESERVED_TODAY', 'Phòng đang có lịch đặt trong hôm nay, không thể chuyển sang bảo trì.', 409);
+            $hasUpcomingReservation = Booking::query()
+                ->whereHas('rooms', fn ($q) => $q->where('rooms.id', $room->id))
+                ->whereIn('status', ['confirmed', 'checked_in'])
+                ->whereDate('check_out', '>', $today)
+                ->exists();
+            if ($hasUpcomingReservation) {
+                return $this->fail('ROOM_RESERVED_TODAY', 'Phòng đang có lịch đặt hiện tại hoặc sắp tới, không thể chuyển sang bảo trì.', 409);
             }
         }
         if (array_key_exists('status', $payload)) {
@@ -415,6 +440,12 @@ class AdminPortalApiController extends ApiController
         }
 
         $data = $validator->validated();
+        $effectiveType = (string) ($data['adjustment_type'] ?? $priceSetting->adjustment_type);
+        $effectiveValue = (float) ($data['adjustment_value'] ?? $priceSetting->adjustment_value);
+        $effectiveMax = $effectiveType === 'percent' ? 500 : 9999999999.99;
+        if ($effectiveValue > $effectiveMax || $effectiveValue < 0.01) {
+            return $this->fail('VALIDATION_ERROR', 'Giá trị điều chỉnh vượt quá giới hạn cho phép theo loại điều chỉnh.', 422);
+        }
         $data['status'] = (bool) ($data['status'] ?? $data['is_active'] ?? $priceSetting->status);
         unset($data['is_active']);
         $startDate = (string) ($data['start_date'] ?? $priceSetting->start_date);

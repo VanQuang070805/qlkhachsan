@@ -166,9 +166,19 @@
                         }
 
                         $statusText = $statusLabels[$booking->status] ?? ($isCompleted ? 'Đã hoàn thành' : ($isCancelled ? 'Đã hủy' : 'Đã đặt'));
-                        $paymentText = $booking->isFullyPaid()
-                            ? 'Đã thanh toán đủ'
-                            : ($booking->isPaid() ? 'Đã đặt cọc 50%' : ($booking->payment_method === 'cash' ? 'Thanh toán tại quầy' : 'Chờ thanh toán cọc 50%'));
+                        if ($booking->payment_status === 'refunded' || $booking->refund_status === 'refunded') {
+                            $paymentText = 'Đã hoàn tiền';
+                        } elseif ($booking->payment_status === 'failed') {
+                            $paymentText = 'Thanh toán thất bại';
+                        } elseif ($isCancelled && ! $booking->isPaid()) {
+                            $paymentText = 'Chưa thanh toán';
+                        } elseif ($booking->isFullyPaid()) {
+                            $paymentText = 'Đã thanh toán đủ';
+                        } elseif ($booking->isPaid()) {
+                            $paymentText = 'Đã đặt cọc 50%';
+                        } else {
+                            $paymentText = $booking->payment_method === 'cash' ? 'Thanh toán tại quầy' : 'Chờ thanh toán cọc 50%';
+                        }
                         $depositVal = (float) ($booking->deposit_amount ?: ($booking->total_price * 0.5));
                         $checkInFormatted = \Carbon\Carbon::parse($booking->check_in)->format('d/m/Y');
                         $checkOutFormatted = \Carbon\Carbon::parse($booking->check_out)->format('d/m/Y');
@@ -482,8 +492,8 @@
 </div>
 
 {{-- Modal 2: Gia hạn lưu trú --}}
-<div class="aeth-modal-backdrop" id="stayExtensionModal" role="dialog" aria-modal="true" aria-labelledby="stayExtensionTitle">
-    <div class="aeth-modal-box" style="max-width: 500px; width: calc(100% - 28px); padding: 0; overflow: hidden; border-radius: 24px;">
+<div class="aeth-modal-backdrop" id="stayExtensionModal" role="dialog" aria-modal="true" aria-labelledby="stayExtensionTitle" style="z-index: 1200;">
+    <div class="aeth-modal-box" style="max-width: 500px; width: calc(100% - 28px); max-height: calc(100dvh - 32px); padding: 0; overflow-y: auto; border-radius: 24px;">
         <div class="d-flex align-items-center justify-content-between px-4 py-3 border-bottom">
             <h2 class="m-0 fs-6 fw-semibold" id="stayExtensionTitle">Gia hạn lưu trú</h2>
             <button type="button" class="aeth-modal-close-btn position-static" onclick="closeModal('stayExtensionModal')" aria-label="Đóng">

@@ -62,7 +62,7 @@
     font-weight: 600;
     letter-spacing: .2em;
     text-transform: uppercase;
-    color: var(--gold);
+    color: #e0f0ff;
     margin-bottom: 12px;
 }
 
@@ -282,11 +282,21 @@
     -webkit-appearance: none;
     appearance: none;
     background: transparent;
-    pointer-events: auto;
+    pointer-events: none;
 }
 
 .price-range-wrap input[type=range]::-webkit-slider-thumb {
     -webkit-appearance: none;
+    pointer-events: auto;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    border: 3px solid #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,.2);
+    cursor: grab;
+}
+.price-range-wrap input[type=range]::-moz-range-thumb {
+    pointer-events: auto;
     width: 18px; height: 18px;
     border-radius: 50%;
     background: var(--gold);
@@ -813,14 +823,14 @@ body { background: var(--cream) !important; }
      SEARCH FORM CARD (floating)
 ══════════════════════════════════════════ -->
 <div class="search-card">
-    <div class="macos-card-bar" style="margin: -24px -28px 20px -28px; border-radius: 18px 18px 0 0;">
+    <div class="macos-card-bar" style="margin: -28px -32px 20px -32px; border-radius: 18px 18px 0 0;">
         <div class="window-controls">
             <span class="ctrl-dot ctrl-red"></span>
             <span class="ctrl-dot ctrl-yellow"></span>
             <span class="ctrl-dot ctrl-green"></span>
         </div>
         <span class="macos-card-title">Tìm kiếm phòng trống tại Rosaliza Hotel</span>
-        <span style="font-size: 11px; color: #64748b;">macOS Finder Mode</span>
+        <span></span>
     </div>
     <form method="GET" action="{{ route('rooms.search') }}" id="searchForm" novalidate>
         <div class="row g-3 align-items-end">
@@ -941,7 +951,7 @@ body { background: var(--cream) !important; }
                 <div class="price-inputs">
                     <input type="number" id="priceInputMin" class="price-input"
                            value="<?= $filterMin ?>" min="<?= $filterMin ?>" max="<?= $filterMax ?>" step="1000">
-                    <span style="color:var(--muted);font-size:.9rem">Chưa chọn</span>
+                    <span style="color:var(--muted);font-size:.9rem">-</span>
                     <input type="number" id="priceInputMax" class="price-input"
                            value="<?= $filterMax ?>" min="<?= $filterMin ?>" max="<?= $filterMax ?>" step="1000">
                 </div>

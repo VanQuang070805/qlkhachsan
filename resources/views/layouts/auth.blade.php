@@ -33,6 +33,12 @@
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600;1,700&family=Instrument+Serif:ital@1&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <style>
+        .spinner-border { display: inline-block; width: 1rem; height: 1rem; vertical-align: -0.125em; border: 0.16em solid currentColor; border-right-color: transparent; border-radius: 50%; animation: auth-spinner-spin .7s linear infinite; }
+        .spinner-border-sm { width: 0.85rem; height: 0.85rem; border-width: 0.14em; }
+        .me-2 { margin-right: 0.5rem; }
+        @keyframes auth-spinner-spin { to { transform: rotate(360deg); } }
+    </style>
     @stack('styles')
 </head>
 @php

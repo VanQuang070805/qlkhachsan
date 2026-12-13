@@ -502,7 +502,7 @@ class ReceptionController extends Controller
                 DB::commit();
                 return response()->json([
                     'success' => true,
-                    'message' => 'Trả phòng thành công! Phòng đã chuyển sang trạng thái dọn dẹp.',
+                    'message' => 'Đã chuyển phòng sang trạng thái dọn dẹp.',
                     'new_status' => 'cleaning'
                 ]);
             }
@@ -764,6 +764,11 @@ class ReceptionController extends Controller
         $max = $mode === 'hours' ? 12 : 30;
         if (!in_array($mode, ['hours', 'days'], true) || $amount === false || $amount > $max) {
             return response()->json(['success' => false, 'message' => 'Thời lượng gia hạn không hợp lệ.'], 400);
+        }
+
+        $roomRecord = Room::find($roomId);
+        if (! $roomRecord || ! in_array($roomRecord->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true)) {
+            return response()->json(['success' => false, 'message' => 'Phòng không ở trạng thái đang lưu trú để gia hạn.'], 409);
         }
 
         $booking = Booking::query()

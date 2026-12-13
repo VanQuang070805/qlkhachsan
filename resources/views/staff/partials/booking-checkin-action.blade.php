@@ -25,6 +25,8 @@
     <span class="schedule-action-note">Chưa đủ thanh toán</span>
 @elseif($booking->status === 'confirmed' && $isArrivalDay && $isBeforeEarlyWindow)
     <span class="schedule-action-note">Check-in sớm từ 12:00</span>
+@elseif($booking->status === 'confirmed' && $isArrivalDay && $today->hour >= 18)
+    <span class="schedule-action-note">Quá giờ nhận (18:00)</span>
 @else
     <span class="schedule-action-note">-</span>
 @endif

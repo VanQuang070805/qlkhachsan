@@ -125,10 +125,15 @@ class Booking extends Model
         $holdColumn = 'bookings.'.($bookingModel->getUpdatedAtColumn() ?: $bookingModel->getCreatedAtColumn());
         $roomIds = \Illuminate\Support\Facades\DB::table('booking_rooms')
             ->join('bookings', 'bookings.id', '=', 'booking_rooms.booking_id')
+            ->join('rooms', 'rooms.id', '=', 'booking_rooms.room_id')
             ->whereNotIn('bookings.status', ['cancelled', 'completed'])
             ->when($excludeId, fn ($query) => $query->where('bookings.id', '!=', $excludeId))
             ->whereDate('bookings.check_in', '<', $checkOut)
             ->whereDate('bookings.check_out', '>', $checkIn)
+            ->where(function ($query) {
+                $query->where('bookings.status', '!=', 'checked_in')
+                    ->orWhereIn('rooms.status', [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE]);
+            })
             ->where(function ($query) use ($holdColumn) {
                 $query->whereIn('bookings.status', ['confirmed', 'checked_in'])
                     ->orWhere('bookings.payment_status', 'paid')
@@ -388,10 +393,16 @@ class Booking extends Model
 
     private function reportReceivedAmountSql(): string
     {
-        return "CASE WHEN b.status = 'cancelled' THEN 0 ELSE COALESCE(
+        $gross = "COALESCE(
             NULLIF((SELECT SUM(pl.amount) FROM payment_logs pl WHERE pl.booking_id = b.id AND pl.status = 'success'), 0),
-            CASE WHEN b.payment_status = 'paid' THEN b.deposit_amount ELSE 0 END
-        ) END";
+            CASE WHEN b.payment_status IN ('paid', 'refunded') THEN b.deposit_amount ELSE 0 END
+        )";
+        $refunded = "COALESCE(
+            NULLIF((SELECT SUM(rt.amount) FROM refund_transactions rt WHERE rt.booking_id = b.id AND rt.status = 'completed'), 0),
+            CASE WHEN b.refund_status = 'refunded' THEN b.refund_amount ELSE 0 END
+        )";
+
+        return "CASE WHEN ($gross - $refunded) > 0 THEN ($gross - $refunded) ELSE 0 END";
     }
 
     public function getReportStats(array $filters): array

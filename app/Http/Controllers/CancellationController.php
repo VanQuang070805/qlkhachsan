@@ -149,7 +149,9 @@ class CancellationController extends Controller
                 return back()->with('error', 'Booking này không đủ điều kiện hoàn tiền.');
             }
 
-            $actorId = session('staff_user_id') ?: session('auth_user_id') ?: auth()->id();
+            $actorId = request()->is('admin*')
+                ? (session('admin_user_id') ?: \Illuminate\Support\Facades\Auth::guard('admin')->id() ?: session('staff_user_id') ?: session('auth_user_id') ?: auth()->id())
+                : (session('staff_user_id') ?: \Illuminate\Support\Facades\Auth::guard('staff')->id() ?: session('admin_user_id') ?: session('auth_user_id') ?: auth()->id());
             $reference = trim((string) ($validated['provider_reference'] ?? ''));
             if ($reference === '') {
                 $reference = 'MANUAL-'.$booking->id.'-'.now()->format('YmdHisv');

@@ -2680,7 +2680,7 @@ body.internal-shell .sidebar-nav a.is-active::after {
 .internal-shell .status-pill.status-pending,
 .internal-shell .badge.bg-warning {
     background: #FCBE2D !important;
-    color: #FFFFFF !important;
+    color: #1F2937 !important;
 }
 
 .internal-shell .status-cancelled,
@@ -2727,7 +2727,7 @@ body.internal-shell .sidebar-nav a.is-active::after {
 }
 
 .internal-shell .btn-secondary,
-.internal-shell .btn-light {
+.internal-shell .btn-light:not(.p-0):not(.eye-btn) {
     background: #F1F4F9 !important;
     border: 0.6px solid #D5D5D5 !important;
     border-radius: 8px !important;
@@ -3246,10 +3246,14 @@ body.admin-tags :is(.report-input-pill, .report-select-pill, .rbac-filter, .room
     }
 }
 
-/* Clean focus treatment across internal portals: no blue/yellow outer rings; slightly darken borders only. */
-.internal-shell :is(a, button, input, select, textarea, summary, [tabindex]):is(:focus, :focus-visible) {
+/* Clean focus treatment across internal portals: keep keyboard :focus-visible accessible. */
+.internal-shell :is(a, button, input, select, textarea, summary, [tabindex]):focus:not(:focus-visible) {
     outline: none !important;
     box-shadow: none !important;
+}
+.internal-shell :is(a, button, summary, [tabindex]):focus-visible {
+    outline: 2px solid #2d679b !important;
+    outline-offset: 2px !important;
 }
 
 .internal-shell :is(input, select, textarea, .form-control, .form-select, .report-input-pill, .report-select-pill, .filter-select, .rbac-filter):not(#commandInput):not(.operations-search-box input):not(.refund-search input):is(:focus, :focus-visible) {
@@ -3318,7 +3322,7 @@ body.admin-tags :is(.report-input-pill, .report-select-pill, .rbac-filter, .room
 }
 
 @media (max-width: 768px) {
-    .internal-shell :is(button, [role="button"], .btn, .row-actions a) {
+    .internal-shell :is(button, [role="button"], .btn, .row-actions a):not(.btn-close):not(.room-modal__close):not(.rbac-modal__close):not(.room-gallery__remove):not(.modal-circle-close-btn):not(.face-modal-close-btn) {
         min-height: 44px;
     }
 

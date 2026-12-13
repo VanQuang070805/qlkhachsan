@@ -30,9 +30,13 @@
 }
 
 /* Clean subtle focus treatment shared by every customer and auth interaction. */
-:is(.client-shell, .auth-shell) :is(a, button, input, select, textarea, summary, [tabindex]):is(:focus, :focus-visible) {
+:is(.client-shell, .auth-shell) :is(a, button, input, select, textarea, summary, [tabindex]):focus:not(:focus-visible) {
     outline: none !important;
     box-shadow: none !important;
+}
+:is(.client-shell, .auth-shell) :is(a, button, summary, [tabindex]):focus-visible {
+    outline: 2px solid #181715 !important;
+    outline-offset: 2px !important;
 }
 
 :is(.client-shell, .auth-shell) :is(input, select, textarea, .form-control, .form-select):is(:focus, :focus-visible) {

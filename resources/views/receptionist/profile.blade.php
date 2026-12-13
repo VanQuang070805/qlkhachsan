@@ -1178,6 +1178,14 @@ function openModal(modalId) {
     }
 }
 
+document.addEventListener('DOMContentLoaded', () => {
+    @if($errors->hasAny(['current_password', 'new_password']))
+        openModal('passwordModal');
+    @elseif($errors->hasAny(['fullname', 'email', 'phone']))
+        openModal('editProfileModal');
+    @endif
+});
+
 function closeModal(modalId) {
     const el = document.getElementById(modalId);
     if (el) {

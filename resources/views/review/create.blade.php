@@ -10,7 +10,7 @@
 .review-wrapper {
     max-width: 760px;
     margin: 0 auto;
-    padding: calc(64px + env(safe-area-inset-top, 0px)) 20px 80px;
+    padding: 16px 20px 80px;
 }
 
 .review-breadcrumb {

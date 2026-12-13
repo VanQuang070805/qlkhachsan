@@ -100,7 +100,14 @@ class BookingScheduleController extends Controller
             'customer_phone' => ['required', 'regex:/^0[0-9]{9}$/'],
         ];
 
-        if (! $booking->isPaid()) {
+        $hasPendingOnlinePayment = $booking->paymentLogs()
+            ->where('status', 'pending')
+            ->whereIn('gateway', ['vietqr', 'momo', 'zalopay', 'vnpay'])
+            ->where('created_at', '>=', now()->subMinutes(Booking::PAYMENT_HOLD_MINUTES))
+            ->exists();
+        $isStructurallyLocked = $booking->isPaid() || $booking->successfulPaymentAmount() > 0 || $hasPendingOnlinePayment;
+
+        if (! $isStructurallyLocked) {
             $rules += [
                 'room_ids' => ['required', 'array', 'min:1', 'max:25'],
                 'room_ids.*' => ['integer', 'distinct', 'exists:rooms,id'],
@@ -113,7 +120,7 @@ class BookingScheduleController extends Controller
 
         $validated = $request->validate($rules);
 
-        DB::transaction(function () use ($booking, $validated): void {
+        DB::transaction(function () use ($booking, $validated, $isStructurallyLocked): void {
             $lockedBooking = Booking::query()->lockForUpdate()->findOrFail($booking->id);
             abort_unless(in_array($lockedBooking->status, ['pending', 'confirmed'], true), 409, 'Booking này vừa thay đổi trạng thái.');
 
@@ -123,7 +130,12 @@ class BookingScheduleController extends Controller
                 'customer_phone' => $validated['customer_phone'],
             ]);
 
-            if (! $lockedBooking->isPaid()) {
+            if (! $isStructurallyLocked && ! $lockedBooking->isPaid() && $lockedBooking->successfulPaymentAmount() <= 0) {
+                $nowVn = now('Asia/Ho_Chi_Minh');
+                if ($validated['check_in'] === $nowVn->toDateString() && $nowVn->hour >= 18) {
+                    throw ValidationException::withMessages(['check_in' => 'Sau 18:00 không thể dời ngày nhận phòng về hôm nay.']);
+                }
+
                 $rooms = Room::with('roomType')
                     ->whereIn('id', $validated['room_ids'])
                     ->orderBy('id')
@@ -134,9 +146,8 @@ class BookingScheduleController extends Controller
                 }
 
                 $reserved = Booking::reservedRoomIds($validated['check_in'], $validated['check_out'], $lockedBooking->id);
-                $currentRoomIds = $lockedBooking->rooms()->pluck('rooms.id');
                 $unavailable = $rooms->contains(fn (Room $room) => $reserved->contains($room->id)
-                    || (! $currentRoomIds->contains($room->id) && ! $room->isBookableForCheckIn($validated['check_in'])));
+                    || ! $room->isBookableForCheckIn($validated['check_in']));
                 if ($unavailable) {
                     throw ValidationException::withMessages(['room_ids' => 'Một hoặc nhiều phòng không còn trống trong khoảng ngày đã chọn.']);
                 }
@@ -181,7 +192,7 @@ class BookingScheduleController extends Controller
             $lockedBooking = Booking::query()->lockForUpdate()->findOrFail($booking->id);
             abort_unless(in_array($lockedBooking->status, ['pending', 'confirmed'], true), 409, 'Booking này không thể hủy.');
             abort_if(
-                $lockedBooking->isPaid(),
+                $lockedBooking->isPaid() || $lockedBooking->successfulPaymentAmount() > 0,
                 409,
                 'Booking đã thanh toán không thể xóa hoặc hủy trực tiếp tại đây. Khách hàng cần thực hiện hủy phòng kèm thông tin hoàn tiền theo chính sách.'
             );

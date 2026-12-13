@@ -400,6 +400,9 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 10px;
         margin-top: 8px;
+        max-height: 280px;
+        overflow-y: auto;
+        padding-right: 4px;
     }
 
     .bd-room-chip {
@@ -584,9 +587,17 @@
         font-variant-numeric: tabular-nums;
     }
 
+    .bd-ledger-row > span {
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+
     .bd-ledger-row strong {
         color: #0f172a;
         font-weight: 700;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        text-align: right;
     }
 
     .bd-ledger-row--total {

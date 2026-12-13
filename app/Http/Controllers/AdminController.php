@@ -384,8 +384,9 @@ class AdminController extends Controller
         abort_unless($lock->get(), 409, 'Một thay đổi giá khác đang được xử lý.');
         try {
             DB::transaction(function () use ($request) {
+                $isActive = $request->boolean('status');
                 PriceSetting::query()->where('status', true)->lockForUpdate()->get(['id']);
-                if ($request->has('status') && (new PriceSetting)->checkOverlap($request->start_date, $request->end_date)) {
+                if ($isActive && (new PriceSetting)->checkOverlap($request->start_date, $request->end_date)) {
                     throw ValidationException::withMessages([
                         'start_date' => 'Khoảng thời gian này đã trùng với một cài đặt giá đang bật.',
                     ]);
@@ -393,7 +394,7 @@ class AdminController extends Controller
                 PriceSetting::create([
                     'name' => $request->name, 'start_date' => $request->start_date, 'end_date' => $request->end_date,
                     'adjustment_type' => $request->adjustment_type, 'adjustment_value' => $request->adjustment_value,
-                    'status' => $request->has('status') ? 1 : 0,
+                    'status' => $isActive ? 1 : 0,
                 ]);
             });
         } finally {
@@ -430,9 +431,10 @@ class AdminController extends Controller
         abort_unless($lock->get(), 409, 'Một thay đổi giá khác đang được xử lý.');
         try {
             DB::transaction(function () use ($request, $id) {
+                $isActive = $request->boolean('status');
                 $setting = PriceSetting::query()->lockForUpdate()->findOrFail($id);
                 PriceSetting::query()->where('status', true)->whereKeyNot($id)->lockForUpdate()->get(['id']);
-                if ($request->has('status') && (new PriceSetting)->checkOverlap($request->start_date, $request->end_date, $id)) {
+                if ($isActive && (new PriceSetting)->checkOverlap($request->start_date, $request->end_date, $id)) {
                     throw ValidationException::withMessages([
                         'start_date' => 'Khoảng thời gian này đã trùng với một cài đặt giá đang bật.',
                     ]);
@@ -440,7 +442,7 @@ class AdminController extends Controller
                 $setting->update([
                     'name' => $request->name, 'start_date' => $request->start_date, 'end_date' => $request->end_date,
                     'adjustment_type' => $request->adjustment_type, 'adjustment_value' => $request->adjustment_value,
-                    'status' => $request->has('status') ? 1 : 0,
+                    'status' => $isActive ? 1 : 0,
                 ]);
             });
         } finally {
@@ -475,12 +477,13 @@ class AdminController extends Controller
         $selected = $accounts->firstWhere('id', (int) $request->query('user_id'))
             ?? $accounts->first(fn (User $user) => ! $user->isAdmin())
             ?? $accounts->first();
-        $selectedRole = $selected?->assignedRole;
+        $selectedRole = $selected?->assignedRole
+            ?? ($selected ? $roles->firstWhere('slug', $selected->role) : null);
 
         $permissionGroups = collect(User::INTERNAL_PERMISSION_CATALOG)->groupBy('group', true);
         $selectedRolePermissions = $selectedRole
             ? array_values(array_intersect($selectedRole->permissionKeys(), array_keys(User::INTERNAL_PERMISSION_CATALOG)))
-            : ($selected && (! $selected->role_id || ! Schema::hasTable('role_permissions'))
+            : ($selected && ! Schema::hasTable('role_permissions')
                 ? array_keys(User::INTERNAL_PERMISSION_CATALOG)
                 : []);
         $selectedUserPermissionRows = $selected && Schema::hasTable('user_permissions')

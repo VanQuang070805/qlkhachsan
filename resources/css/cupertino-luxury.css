@@ -1388,7 +1388,7 @@ body.has-modal-open {
     background: rgba(15, 23, 42, 0.75);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    z-index: 1050;
+    z-index: 1200;
     display: none;
     align-items: center;
     justify-content: center;

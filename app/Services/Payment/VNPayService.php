@@ -27,13 +27,14 @@ class VNPayService
 
         $amount = $amount ?? (int) $booking->deposit_amount;
         $now = now('Asia/Ho_Chi_Minh');
+        $holdMinutes = $purpose === 'deposit' ? Booking::PAYMENT_HOLD_MINUTES : 15;
         $params = [
             'vnp_Version'    => '2.1.0',
             'vnp_Command'    => 'pay',
             'vnp_TmnCode'    => $this->tmnCode,
             'vnp_Amount'     => (int) round($amount * 100),
             'vnp_CreateDate' => $now->format('YmdHis'),
-            'vnp_ExpireDate' => $now->copy()->addMinutes(15)->format('YmdHis'),
+            'vnp_ExpireDate' => $now->copy()->addMinutes($holdMinutes)->format('YmdHis'),
             'vnp_CurrCode'   => 'VND',
             'vnp_IpAddr'     => request()->ip() ?: '127.0.0.1',
             'vnp_Locale'     => 'vn',

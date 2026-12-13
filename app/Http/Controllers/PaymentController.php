@@ -130,6 +130,15 @@ class PaymentController extends Controller
     // ── VietQR ────────────────────────────────────────────
     private function showVietQR(Booking $booking)
     {
+        $createdAt = $booking->created_at ?? ($booking->booking_date ? \Carbon\Carbon::parse($booking->booking_date) : null);
+        if ($createdAt && $createdAt->lte(now()->subMinutes(30))) {
+            app(ExpirePendingBookingHolds::class)->expireIfDue($booking);
+            $booking->refresh();
+            if ($booking->status === 'cancelled') {
+                return redirect()->route('payment.error', $booking->id)
+                    ->with('error', 'Phiên giữ chỗ thanh toán VietQR đã quá thời hạn tối đa 30 phút.');
+            }
+        }
         $booking->touch();
         $qrData = $this->vietqr->generateQR($booking);
         return view('payment.vietqr', compact('booking', 'qrData'));
@@ -443,11 +452,18 @@ class PaymentController extends Controller
                 }
 
                 if (! $booking->isPaid() && $this->amountMatches((float) $booking->deposit_amount, $amount)) {
-                    $this->confirmPayment($booking, 'vnpay', $transNo, $data);
+                    $confirmed = $this->confirmPayment($booking, 'vnpay', $transNo, $data);
+                    if (! $confirmed) {
+                        $this->recordRejectedPayment($booking, 'vnpay', $transNo, (float) $amount, $data);
+                    }
+                }
+                $booking->refresh();
+                if ($booking->isPaid()) {
+                    return redirect()->route('payment.success', $bookingId);
                 }
             }
 
-            return redirect()->route('payment.success', $bookingId);
+            return redirect()->route('payment.error', $bookingId);
         }
 
         return redirect()->route('payment.error', $bookingId);
@@ -1008,15 +1024,25 @@ class PaymentController extends Controller
     {
         $query = $request->query();
         $appTransParts = explode('_', (string) ($query['apptransid'] ?? ''));
-        $bookingId = (int) ($request->input('booking_id') ?: ($appTransParts[1] ?? 0));
-        $purpose = ((string) $request->input('purpose', 'deposit')) === 'checkout' ? 'checkout' : 'deposit';
+        $signedBookingId = (int) ($appTransParts[1] ?? 0);
+        $queryBookingId = (int) $request->input('booking_id', 0);
+        if ($signedBookingId > 0 && $queryBookingId > 0 && $signedBookingId !== $queryBookingId) {
+            return redirect()->route('home')->with('error', 'Thông tin đơn đặt phòng từ cổng thanh toán không khớp.');
+        }
+        $bookingId = $signedBookingId > 0 ? $signedBookingId : $queryBookingId;
+        $signedPurposeTag = $appTransParts[2] ?? '';
+        if ($signedPurposeTag === 'co' || $signedPurposeTag === 'dp') {
+            $purpose = $signedPurposeTag === 'co' ? 'checkout' : 'deposit';
+        } else {
+            $purpose = ((string) $request->input('purpose', 'deposit')) === 'checkout' ? 'checkout' : 'deposit';
+        }
 
         if ($bookingId <= 0) {
             return redirect()->route('home');
         }
 
         $booking = Booking::findOrFail($bookingId);
-        if ((string) ($query['status'] ?? '') === '1' && $this->zalopay->verifyRedirectChecksum($query)) {
+        if ($signedBookingId > 0 && (string) ($query['status'] ?? '') === '1' && $this->zalopay->verifyRedirectChecksum($query)) {
             $transId = trim((string) ($query['apptransid'] ?? ''));
             $amount = isset($query['amount']) ? (float) $query['amount'] : null;
             if ($transId !== '' && $amount !== null) {

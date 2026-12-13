@@ -106,10 +106,10 @@ class RoomController extends Controller
         if ($searchSubmitted) {
             $guestCount = $adults + $children;
             $roomTypes = $roomTypes->filter(fn (RoomType $type) =>
-                (int) $type->max_adults >= $adults
-                && (int) $type->max_children >= $children
-                && (int) $type->max_guests >= $guestCount
-                && $type->available_count > 0
+                $type->available_count > 0
+                && $type->available_count * (int) $type->max_adults >= $adults
+                && ($children === 0 || $type->available_count * (int) $type->max_children >= $children)
+                && $type->available_count * (int) $type->max_guests >= $guestCount
             )->values();
         }
 
@@ -188,10 +188,18 @@ class RoomController extends Controller
             ->whereHas('rooms')
             ->withCount(['rooms as inventory_count'])
             ->get()
+            ->map(function ($type) use ($bookedRoomIds, $checkIn) {
+                $type->available_count = $type->rooms->filter(
+                    fn ($r) => ! $bookedRoomIds->contains($r->id) && $r->isBookableForCheckIn($checkIn)
+                )->count();
+
+                return $type;
+            })
             ->filter(fn ($type) =>
-                $type->inventory_count * (int) $type->max_adults >= $adults
-                && $type->inventory_count * (int) $type->max_children >= $children
-                && $type->inventory_count * (int) $type->max_guests >= $guests
+                $type->available_count > 0
+                && $type->available_count * (int) $type->max_adults >= $adults
+                && ($children === 0 || $type->available_count * (int) $type->max_children >= $children)
+                && $type->available_count * (int) $type->max_guests >= $guests
             )->values();
 
         foreach ($roomTypes as $roomType) {
