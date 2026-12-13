@@ -212,6 +212,31 @@ class BookingCalendarTest extends TestCase
         $this->travelBack();
     }
 
+    public function test_booking_calendar_lists_newest_bookings_first_on_both_staff_and_admin(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-20 10:00:00', 'Asia/Ho_Chi_Minh'));
+        [$older] = $this->bookingWithRoom('301', 'Khách đặt trước', 'confirmed', '2026-11-20');
+
+        $this->travelTo(Carbon::parse('2026-11-20 10:05:00', 'Asia/Ho_Chi_Minh'));
+        [$newer] = $this->bookingWithRoom('302', 'Khách đặt sau mới nhất', 'confirmed', '2026-11-25');
+
+        $staff = $this->internalUser('order-staff@example.test', 'receptionist');
+        $admin = $this->internalUser('order-admin@example.test', 'admin');
+
+        $this->asInternal($staff)
+            ->get(route('staff.booking-calendar'))
+            ->assertOk()
+            ->assertSeeInOrder(['Khách đặt sau mới nhất', 'Khách đặt trước']);
+
+        $this->asInternal($admin)
+            ->get(route('admin.booking-calendar'))
+            ->assertOk()
+            ->assertSeeInOrder(['Khách đặt sau mới nhất', 'Khách đặt trước']);
+
+        $this->assertGreaterThan($older->id, $newer->id);
+        $this->travelBack();
+    }
+
     private function bookingWithRoom(string $roomNumber, string $guestName, string $status, string $checkIn = '2026-11-20', string $paymentStatus = 'paid'): array
     {
         $type = RoomType::create([

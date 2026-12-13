@@ -45,6 +45,8 @@ class BookingScheduleController extends Controller
         }
         $search = trim((string) ($filters['q'] ?? ''));
 
+        $createdColumn = (new Booking)->getCreatedAtColumn();
+
         $bookings = Booking::query()
             ->with(['rooms.roomType'])
             ->whereDate('check_in', '<=', $to)
@@ -63,8 +65,8 @@ class BookingScheduleController extends Controller
                         ->orWhereHas('rooms', fn ($roomQuery) => $roomQuery->where('room_number', 'like', "%{$search}%"));
                 });
             })
-            ->orderBy('check_in')
-            ->orderBy('id')
+            ->orderByDesc($createdColumn)
+            ->orderByDesc('id')
             ->paginate(24)
             ->withQueryString();
 
