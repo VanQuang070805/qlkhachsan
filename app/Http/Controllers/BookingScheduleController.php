@@ -180,16 +180,18 @@ class BookingScheduleController extends Controller
         DB::transaction(function () use ($booking, $reason): void {
             $lockedBooking = Booking::query()->lockForUpdate()->findOrFail($booking->id);
             abort_unless(in_array($lockedBooking->status, ['pending', 'confirmed'], true), 409, 'Booking này không thể hủy.');
+            abort_if(
+                $lockedBooking->isPaid(),
+                409,
+                'Booking đã thanh toán không thể xóa hoặc hủy trực tiếp tại đây. Khách hàng cần thực hiện hủy phòng kèm thông tin hoàn tiền theo chính sách.'
+            );
 
-            $refundAmount = $lockedBooking->isRefundEligible()
-                ? min((float) $lockedBooking->total_price, $lockedBooking->successfulPaymentAmount())
-                : 0;
             $lockedBooking->update([
                 'status' => 'cancelled',
                 'cancelled_at' => now('Asia/Ho_Chi_Minh'),
-                'cancellation_reason' => $reason ?: 'Nhân viên hủy từ lịch đặt phòng.',
-                'refund_status' => $refundAmount > 0 ? 'eligible' : 'none',
-                'refund_amount' => $refundAmount,
+                'cancellation_reason' => $reason ?: 'Nhân viên hủy đặt chỗ chưa thanh toán từ lịch đặt phòng.',
+                'refund_status' => 'none',
+                'refund_amount' => 0,
             ]);
         });
 

@@ -80,19 +80,34 @@ class BookingCalendarTest extends TestCase
         $this->travelBack();
     }
 
-    public function test_booking_detail_exposes_edit_cancel_and_early_checkin_actions(): void
+    public function test_booking_detail_exposes_edit_and_early_checkin_and_blocks_direct_delete_for_paid_booking(): void
     {
         $this->travelTo(Carbon::parse('2026-11-20 12:30:00', 'Asia/Ho_Chi_Minh'));
-        [$booking] = $this->bookingWithRoom('104', 'Đỗ Ngọc Lan', 'confirmed');
+        [$paidBooking] = $this->bookingWithRoom('104', 'Đỗ Ngọc Lan', 'confirmed', '2026-11-20', 'paid');
+        [$unpaidBooking] = $this->bookingWithRoom('114', 'Trần Minh Khôi', 'confirmed', '2026-11-21', 'pending');
         $staff = $this->internalUser('detail-staff@example.test', 'receptionist');
 
+        // Paid booking: shows edit + early check-in, hides direct delete/cancel form, and backend rejects DELETE with 409.
         $this->asInternal($staff)
-            ->get(route('staff.booking-calendar.show', $booking))
+            ->get(route('staff.booking-calendar.show', $paidBooking))
             ->assertOk()
             ->assertSee('Thông tin đặt phòng')
             ->assertSee('Check-in sớm')
             ->assertSee('Lưu thay đổi')
-            ->assertSee('Xóa booking');
+            ->assertDontSee('Hủy đặt chỗ này')
+            ->assertDontSee('name="_method" value="DELETE"', false);
+
+        $this->asInternal($staff)
+            ->delete(route('staff.booking-calendar.destroy', $paidBooking), ['reason' => 'Thử xóa đơn đã thanh toán'])
+            ->assertStatus(409);
+        $this->assertSame('confirmed', $paidBooking->fresh()->status);
+
+        // Unpaid booking: shows soft-cancel panel for releasing unpaid hold.
+        $this->asInternal($staff)
+            ->get(route('staff.booking-calendar.show', $unpaidBooking))
+            ->assertOk()
+            ->assertSee('Hủy đặt chỗ (chưa thanh toán)')
+            ->assertSee(route('staff.booking-calendar.destroy', $unpaidBooking), false);
 
         $this->travelBack();
     }
@@ -192,7 +207,7 @@ class BookingCalendarTest extends TestCase
             ->get(route('admin.booking-calendar.show', $booking))
             ->assertOk()
             ->assertSee(route('admin.booking-calendar.update', $booking), false)
-            ->assertSee(route('admin.booking-calendar.destroy', $booking), false);
+            ->assertDontSee('name="_method" value="DELETE"', false);
 
         // Admin accesses Face ID & IoT, Hủy phòng & hoàn tiền, Hồ sơ cá nhân under /admin/*
         $this->asInternal($admin)->get(route('admin.iot'))->assertOk()->assertSee(route('admin.face-id.recognize'), false);
