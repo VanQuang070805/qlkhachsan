@@ -14,28 +14,32 @@
     gap: 18px;
     padding-bottom: 40px;
 }
-.booking-calendar-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 16px;
-    padding: 20px 24px;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 16px;
+body.internal-shell .booking-calendar-page .booking-calendar-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: wrap !important;
+    gap: 16px !important;
+    padding: 22px 24px !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 16px !important;
 }
-.booking-calendar-head h1 {
-    margin: 0;
-    font-size: 1.35rem;
-    font-weight: 700;
-    color: #0f172a;
-    letter-spacing: -0.02em;
+body.internal-shell .booking-calendar-page .booking-calendar-head h1 {
+    margin: 0 !important;
+    font-size: 1.35rem !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    letter-spacing: -0.02em !important;
+    line-height: 1.3 !important;
 }
-.booking-calendar-head p {
-    margin: 4px 0 0;
-    font-size: 0.84rem;
-    color: #64748b;
+body.internal-shell .booking-calendar-page .booking-calendar-head p {
+    display: block !important;
+    margin: 4px 0 0 !important;
+    font-size: 0.84rem !important;
+    color: #64748b !important;
+    line-height: 1.45 !important;
 }
 .schedule-room-map-link {
     display: inline-flex;
@@ -61,15 +65,16 @@
 }
 
 /* Filter Bar */
-.booking-calendar-filter {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 12px;
-    padding: 16px 20px;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 14px;
+body.internal-shell .booking-calendar-page .booking-calendar-filter {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: flex-end !important;
+    gap: 12px !important;
+    padding: 16px 20px !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 14px !important;
 }
 .booking-calendar-filter label {
     display: flex;
@@ -185,15 +190,15 @@
     border-radius: 16px;
     overflow: hidden;
 }
-.booking-schedule-panel > header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 18px 24px;
-    border-bottom: 1px solid #edf2f7;
-    background: #ffffff;
+body.internal-shell .booking-calendar-page .booking-schedule-panel > header {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: wrap !important;
+    gap: 12px !important;
+    padding: 18px 24px !important;
+    border-bottom: 1px solid #edf2f7 !important;
+    background: #ffffff !important;
 }
 .booking-schedule-panel > header h2 {
     margin: 0;
@@ -443,11 +448,11 @@
 }
 
 @media (max-width: 860px) {
-    .booking-calendar-head {
-        padding: 16px;
+    body.internal-shell .booking-calendar-page .booking-calendar-head {
+        padding: 16px !important;
     }
-    .booking-calendar-filter {
-        padding: 14px 16px;
+    body.internal-shell .booking-calendar-page .booking-calendar-filter {
+        padding: 14px 16px !important;
     }
     .booking-calendar-filter .schedule-search-field,
     .booking-calendar-filter label {
@@ -492,7 +497,7 @@
 @endphp
 
 <main class="booking-calendar-page">
-    <header class="module-head booking-calendar-head">
+    <header class="booking-calendar-head">
         <div>
             <h1>Lịch đặt phòng</h1>
             <p>Tìm theo khách, mã booking hoặc số phòng và xử lý khách đến trong ngày.</p>
