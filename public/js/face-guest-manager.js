@@ -3,6 +3,70 @@
     if (!root) return;
 
     const modalElement = document.getElementById('faceGuestModal');
+    if (modalElement && modalElement.parentElement !== document.body) {
+        document.body.appendChild(modalElement);
+    }
+
+    let isClosingCleanupRunning = false;
+
+    async function cleanupAfterModalClose() {
+        if (isClosingCleanupRunning) return;
+        isClosingCleanupRunning = true;
+        try {
+            document.body.classList.remove('face-guest-modal-open');
+            if (sessionId) await cancelEnrollment();
+            enrolling = false;
+            stopCamera();
+            resetForm();
+        } finally {
+            isClosingCleanupRunning = false;
+        }
+    }
+
+    function forceCloseFaceGuestModal() {
+        if (!modalElement) return;
+        try {
+            bootstrap.Modal.getInstance(modalElement)?.dispose();
+        } catch (_) {}
+        modalElement.classList.remove('show');
+        modalElement.style.display = 'none';
+        modalElement.setAttribute('aria-hidden', 'true');
+        modalElement.removeAttribute('aria-modal');
+        modalElement.removeAttribute('role');
+        document.body.classList.remove('face-guest-modal-open');
+        if (!document.querySelector('.modal.show')) {
+            document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+            document.body.classList.remove('modal-open');
+            document.body.style.removeProperty('overflow');
+            document.body.style.removeProperty('padding-right');
+        }
+        cleanupAfterModalClose();
+    }
+
+    function closeFaceGuestModal() {
+        if (!modalElement) return;
+        try {
+            const instance = bootstrap.Modal.getOrCreateInstance(modalElement);
+            instance.hide();
+        } catch (error) {
+            forceCloseFaceGuestModal();
+            return;
+        }
+        // Fallback if Bootstrap modal transition was interrupted or stuck.
+        setTimeout(() => {
+            if (modalElement.classList.contains('show') || modalElement.style.display === 'block') {
+                forceCloseFaceGuestModal();
+            } else {
+                document.body.classList.remove('face-guest-modal-open');
+                if (!document.querySelector('.modal.show')) {
+                    document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+                    document.body.classList.remove('modal-open');
+                    document.body.style.removeProperty('overflow');
+                    document.body.style.removeProperty('padding-right');
+                }
+            }
+        }, 340);
+    }
     const roomLabel = document.getElementById('face-room-label');
     const list = document.getElementById('face-guest-list');
     const count = document.getElementById('face-guest-count');
@@ -420,14 +484,26 @@
     cancelEnrollmentButton.addEventListener('click', cancelEnrollment);
     saveButton.addEventListener('click', saveProfile);
     cancelEditButton.addEventListener('click', resetForm);
+    modalElement.querySelectorAll('[data-face-modal-close], [data-bs-dismiss="modal"]').forEach(btn => {
+        btn.addEventListener('click', event => {
+            event.preventDefault();
+            closeFaceGuestModal();
+        });
+    });
+    modalElement.addEventListener('click', event => {
+        if (event.target === modalElement) {
+            closeFaceGuestModal();
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && modalElement.classList.contains('show')) {
+            closeFaceGuestModal();
+        }
+    });
     modalElement.addEventListener('show.bs.modal', () => {
         document.body.classList.add('face-guest-modal-open');
     });
-    modalElement.addEventListener('hidden.bs.modal', async () => {
-        document.body.classList.remove('face-guest-modal-open');
-        if (sessionId) await cancelEnrollment();
-        enrolling = false;
-        stopCamera();
-        resetForm();
+    modalElement.addEventListener('hidden.bs.modal', () => {
+        cleanupAfterModalClose();
     });
 })();
