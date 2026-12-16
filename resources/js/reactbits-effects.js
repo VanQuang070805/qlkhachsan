@@ -134,19 +134,17 @@ export function initReactBitsEffects({ reduceMotion = false } = {}) {
                 {
                     autoAlpha: 0,
                     y: 12,
-                    filter: 'blur(8px)',
                 },
                 {
                     autoAlpha: 1,
                     y: 0,
-                    filter: 'blur(0px)',
-                    duration: 0.6,
-                    stagger: 0.034,
+                    duration: 0.55,
+                    stagger: 0.028,
                     ease: 'power3.out',
-                    clearProps: 'filter,transform,opacity,visibility',
+                    clearProps: 'transform,opacity,visibility',
                     scrollTrigger: {
                         trigger: el,
-                        start: 'top 88%',
+                        start: 'top 90%',
                         once: true,
                     },
                 }
@@ -289,11 +287,7 @@ export function initAnimatedContent(elements, { reduceMotion = false } = {}) {
             ease: root.dataset.acEase || 'power3.out',
             clearProps: 'opacity,visibility,transform,filter',
         };
-        if (blur) {
-            from.filter = `blur(${blur}px)`;
-            to.filter = 'blur(0px)';
-        }
-
+        // Keep animations compositor-only (transform + opacity) to avoid GPU blur frame drops
         if (root.dataset.acScale) from.scale = Number(root.dataset.acScale);
         if (root.dataset.acRotate) from.rotation = Number(root.dataset.acRotate);
         if (root.dataset.acTilt) from.rotationX = Number(root.dataset.acTilt);
@@ -542,11 +536,16 @@ export function initSpecularButtons() {
         };
 
         let raf = 0;
+        let inView = true;
+        let cachedRect = btn.getBoundingClientRect();
+        const refreshRect = () => { cachedRect = btn.getBoundingClientRect(); };
+
         const tick = () => {
-            const rect = btn.getBoundingClientRect();
+            raf = 0;
+            if (!inView || document.hidden) return;
             if (pointer.known) {
-                const x = pointer.x - (rect.left + rect.width / 2);
-                const y = (rect.top + rect.height / 2) - pointer.y;
+                const x = pointer.x - (cachedRect.left + cachedRect.width / 2);
+                const y = (cachedRect.top + cachedRect.height / 2) - pointer.y;
                 const dist = Math.hypot(x, y);
                 if (dist < 260) {
                     const targetSpot = loopPos(x, y, view.width / 2, view.height / 2, view.height / 2);
@@ -562,7 +561,23 @@ export function initSpecularButtons() {
             draw();
             raf = requestAnimationFrame(tick);
         };
-        raf = requestAnimationFrame(tick);
+
+        const startLoop = () => {
+            if (!raf && inView && !document.hidden) {
+                refreshRect();
+                raf = requestAnimationFrame(tick);
+            }
+        };
+
+        if (typeof IntersectionObserver !== 'undefined') {
+            const io = new IntersectionObserver((entries) => {
+                inView = Boolean(entries[0]?.isIntersecting);
+                if (inView) startLoop();
+                else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            }, { threshold: 0.01 });
+            io.observe(btn);
+        }
+        startLoop();
 
         window.addEventListener('pointermove', (e) => {
             pointer.x = e.clientX;
@@ -570,7 +585,8 @@ export function initSpecularButtons() {
             pointer.known = true;
         }, { passive: true });
 
-        window.addEventListener('resize', resize, { passive: true });
+        window.addEventListener('scroll', refreshRect, { passive: true });
+        window.addEventListener('resize', () => { resize(); refreshRect(); }, { passive: true });
     });
 }
 

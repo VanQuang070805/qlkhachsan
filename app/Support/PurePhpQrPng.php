@@ -7,13 +7,13 @@ namespace App\Support;
 use Endroid\QrCode\Bacon\MatrixFactory;
 use Endroid\QrCode\Color\Color;
 use Endroid\QrCode\Encoding\Encoding;
-use Endroid\QrCode\ErrorCorrectionLevel\ErrorCorrectionLevelHigh;
+use Endroid\QrCode\ErrorCorrectionLevel\ErrorCorrectionLevelLow;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 
 final class PurePhpQrPng
 {
-    public static function generate(string $payload, int $size = 300, int $margin = 10): string
+    public static function generate(string $payload, int $size = 360, int $margin = 16): string
     {
         if (trim($payload) === '' || ! class_exists(QrCode::class)) {
             return '';
@@ -33,7 +33,7 @@ final class PurePhpQrPng
         return self::generatePurePhp($payload, $size, $margin);
     }
 
-    public static function generatePurePhp(string $payload, int $size = 300, int $margin = 10): string
+    public static function generatePurePhp(string $payload, int $size = 360, int $margin = 16): string
     {
         if (trim($payload) === '' || ! class_exists(QrCode::class) || ! class_exists(MatrixFactory::class)) {
             return '';
@@ -45,7 +45,7 @@ final class PurePhpQrPng
 
         $usableSize = max($blockCount, $size - (2 * max(0, $margin)));
         $scale = max(2, (int) floor($usableSize / $blockCount));
-        $quietModules = max(2, (int) round(max(0, $margin) / $scale));
+        $quietModules = max(4, (int) round(max(0, $margin) / $scale));
         $dimension = ($blockCount + (2 * $quietModules)) * $scale;
 
         $marginPixels = $quietModules * $scale;
@@ -82,9 +82,9 @@ final class PurePhpQrPng
     {
         return QrCode::create($payload)
             ->setEncoding(new Encoding('UTF-8'))
-            ->setErrorCorrectionLevel(new ErrorCorrectionLevelHigh())
+            ->setErrorCorrectionLevel(new ErrorCorrectionLevelLow())
             ->setSize(max(64, $size))
-            ->setMargin(max(0, $margin))
+            ->setMargin(max(16, $margin))
             ->setForegroundColor(new Color(0, 0, 0))
             ->setBackgroundColor(new Color(255, 255, 255));
     }

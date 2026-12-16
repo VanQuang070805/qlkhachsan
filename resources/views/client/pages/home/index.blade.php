@@ -568,9 +568,9 @@
                             @for($m = 0; $m < 4; $m++)
                                 <span class="rb-flowing-marquee__unit">
                                     <span>Tìm phòng phù hợp</span>
-                                    <img src="{{ asset('images/rooms/1.jpg') }}" alt="" class="rb-flowing-marquee__thumb">
+                                    <img src="{{ asset('images/rooms/1.jpg') }}" alt="" class="rb-flowing-marquee__thumb" loading="lazy" decoding="async">
                                     <span>Chọn ngày lưu trú</span>
-                                    <img src="{{ asset('images/rooms/2.jpg') }}" alt="" class="rb-flowing-marquee__thumb">
+                                    <img src="{{ asset('images/rooms/2.jpg') }}" alt="" class="rb-flowing-marquee__thumb" loading="lazy" decoding="async">
                                 </span>
                             @endfor
                         </div>
@@ -590,9 +590,9 @@
                             @for($m = 0; $m < 4; $m++)
                                 <span class="rb-flowing-marquee__unit">
                                     <span>Ẩm thực Hà Thành Đương Đại</span>
-                                    <img src="{{ asset('images/hanoi/hanoi-pho-bo.jpg') }}" alt="" class="rb-flowing-marquee__thumb">
+                                    <img src="{{ asset('images/hanoi/hanoi-pho-bo.jpg') }}" alt="" class="rb-flowing-marquee__thumb" loading="lazy" decoding="async">
                                     <span>Hương vị Hà Nội</span>
-                                    <img src="{{ asset('images/hanoi/hanoi-egg-coffee.jpg') }}" alt="" class="rb-flowing-marquee__thumb">
+                                    <img src="{{ asset('images/hanoi/hanoi-egg-coffee.jpg') }}" alt="" class="rb-flowing-marquee__thumb" loading="lazy" decoding="async">
                                 </span>
                             @endfor
                         </div>
@@ -612,9 +612,9 @@
                             @for($m = 0; $m < 4; $m++)
                                 <span class="rb-flowing-marquee__unit">
                                     <span>Lên kế hoạch chuyến đi</span>
-                                    <img src="{{ asset('images/hanoi/hanoi-hoan-kiem.jpg') }}" alt="" class="rb-flowing-marquee__thumb">
+                                    <img src="{{ asset('images/hanoi/hanoi-hoan-kiem.jpg') }}" alt="" class="rb-flowing-marquee__thumb" loading="lazy" decoding="async">
                                     <span>Khám phá Phố Cổ</span>
-                                    <img src="{{ asset('images/hanoi/hanoi-old-quarter.jpg') }}" alt="" class="rb-flowing-marquee__thumb">
+                                    <img src="{{ asset('images/hanoi/hanoi-old-quarter.jpg') }}" alt="" class="rb-flowing-marquee__thumb" loading="lazy" decoding="async">
                                 </span>
                             @endfor
                         </div>

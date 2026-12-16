@@ -4112,69 +4112,125 @@
     let antiGlareRange = null;
     let defaultExposure = 0;
 
+    function createQrScannerInstance() {
+        const opts = {
+            experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        };
+        if (window.Html5QrcodeSupportedFormats?.QR_CODE !== undefined) {
+            opts.formatsToSupport = [window.Html5QrcodeSupportedFormats.QR_CODE];
+        }
+        return new Html5Qrcode("qr-reader", opts);
+    }
+
+    function qrScanConfig(cameraSource) {
+        const isDeviceId = typeof cameraSource === 'string';
+        const config = {
+            fps: 15,
+            qrbox: (width, height) => {
+                const minEdge = Math.min(width, height);
+                const size = Math.max(180, Math.floor(minEdge * 0.78));
+                return { width: size, height: size };
+            },
+            aspectRatio: 1.0,
+        };
+        if (isDeviceId) {
+            config.videoConstraints = {
+                deviceId: { exact: cameraSource },
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+            };
+        }
+        return config;
+    }
+
+    async function populateCameraDropdown(activeDeviceId = '') {
+        try {
+            const devices = await Html5Qrcode.getCameras();
+            if (!devices || devices.length === 0) return;
+            qrCameras = devices;
+            const selectEl = document.getElementById('qr-camera-select');
+            if (!selectEl) return;
+            selectEl.innerHTML = '';
+            devices.forEach((device, index) => {
+                const option = document.createElement('option');
+                option.value = device.id;
+                option.text = device.label || `Camera ${index + 1}`;
+                selectEl.appendChild(option);
+            });
+            if (activeDeviceId && devices.some(d => d.id === activeDeviceId)) {
+                selectEl.value = activeDeviceId;
+            }
+        } catch (err) {
+            // Keep camera running even if device enumeration is restricted
+        }
+    }
+
     function openQRScannerModal() {
         if (!INTERNAL_CAPABILITIES.bp_checkin_checkout) return;
         const modal = new bootstrap.Modal(document.getElementById('qrScannerModal'));
         modal.show();
 
         setQrScanError('');
-        setQrScanStatus('Đang tìm camera sau...');
+        setQrScanStatus('Đang mở camera...');
         const imageInput = document.getElementById('qr-image-input');
         if (imageInput) imageInput.value = '';
         resetAntiGlareControl();
-        
-        Html5Qrcode.getCameras().then(devices => {
-            if (devices && devices.length > 0) {
-                qrCameras = devices;
-                const selectEl = document.getElementById('qr-camera-select');
-                selectEl.innerHTML = '';
-                devices.forEach((device, index) => {
-                    const option = document.createElement('option');
-                    option.value = device.id;
-                    option.text = device.label || `Camera ${index + 1}`;
-                    selectEl.appendChild(option);
-                });
 
-                const preferredCamera = devices.find(device => /(back|rear|environment|sau)/i.test(device.label))
-                    || devices[devices.length - 1];
-                selectEl.value = preferredCamera.id;
-                startScanning(preferredCamera.id);
-            } else {
-                document.getElementById('qr-camera-select').innerHTML = '<option value="">Không tìm thấy camera</option>';
-                setQrScanStatus('Không tìm thấy camera. Bạn có thể dùng ảnh QR đã lưu.');
-                showToast('Không tìm thấy thiết bị camera nào.', 'bg-danger');
-            }
-        }).catch(err => {
-            document.getElementById('qr-camera-select').innerHTML = '<option value="">Không có quyền truy cập camera</option>';
-            setQrScanStatus('Camera chưa được cấp quyền. Bạn có thể dùng ảnh QR đã lưu.');
-            showToast('Không thể truy cập camera. Vui lòng cấp quyền.', 'bg-danger');
-        });
+        if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+            const selectEl = document.getElementById('qr-camera-select');
+            if (selectEl) selectEl.innerHTML = '<option value="">Camera yêu cầu kết nối HTTPS</option>';
+            setQrScanStatus('Trình duyệt yêu cầu kết nối HTTPS để mở camera. Bạn có thể chọn ảnh QR đã lưu.');
+            setQrScanError('Đang truy cập qua HTTP không bảo mật nên trình duyệt chặn camera. Hãy mở bản HTTPS hoặc tải ảnh QR.');
+            return;
+        }
+
+        // Start directly with facingMode: environment (works reliably on iOS Safari, Android Chrome, and laptops)
+        startScanning({ facingMode: 'environment' });
     }
 
-    async function startScanning(cameraId) {
+    async function startScanning(cameraSource) {
         await stopQRScanner();
-        initScanner(cameraId);
+        initScanner(cameraSource);
     }
 
-    function initScanner(cameraId) {
-        html5QrCode = new Html5Qrcode("qr-reader");
+    function initScanner(cameraSource) {
+        html5QrCode = createQrScannerInstance();
+        const isConstraintObj = typeof cameraSource === 'object' && cameraSource !== null;
+        const sourceArg = isConstraintObj
+            ? cameraSource
+            : cameraSource;
+
         html5QrCode.start(
-            cameraId,
-            {
-                fps: 10,
-                qrbox: (width, height) => {
-                    const minEdge = Math.min(width, height);
-                    const size = Math.max(50, Math.floor(minEdge * 0.70));
-                    return { width: size, height: size };
-                }
-            },
+            sourceArg,
+            qrScanConfig(cameraSource),
             handleDecodedQr,
             () => {
                 // Ignore silent scanning noise
             }
-        ).then(configureCameraForQr).catch(err => {
-            setQrScanError('Không thể khởi động camera. Hãy chọn camera khác hoặc dùng ảnh QR.');
-            setQrScanStatus('Camera chưa sẵn sàng.');
+        ).then(async () => {
+            await configureCameraForQr();
+            const activeId = html5QrCode.getRunningTrackSettings?.()?.deviceId || (typeof cameraSource === 'string' ? cameraSource : '');
+            await populateCameraDropdown(activeId);
+        }).catch(async (err) => {
+            // Fallback from rear-camera constraint to any available camera (e.g. desktop webcam)
+            if (isConstraintObj && cameraSource.facingMode === 'environment') {
+                try {
+                    const devices = await Html5Qrcode.getCameras();
+                    if (devices && devices.length > 0) {
+                        qrCameras = devices;
+                        const preferred = devices.find(d => /(back|rear|environment|sau)/i.test(d.label)) || devices[0];
+                        await populateCameraDropdown(preferred.id);
+                        initScanner(preferred.id);
+                        return;
+                    }
+                } catch (_) {
+                    // Fall through to permission error below
+                }
+            }
+            const selectEl = document.getElementById('qr-camera-select');
+            if (selectEl) selectEl.innerHTML = '<option value="">Không có quyền truy cập camera</option>';
+            setQrScanError('Không thể khởi động camera. Hãy cấp quyền camera cho trình duyệt hoặc tải ảnh QR lên.');
+            setQrScanStatus('Camera chưa sẵn sàng. Bạn có thể dùng ảnh QR đã lưu.');
             console.error(err);
         });
     }

@@ -8,10 +8,11 @@ import { initReactBitsEffects } from './reactbits-effects';
 import { Flip } from 'gsap/Flip';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Chart from 'chart.js/auto';
-import { Html5Qrcode } from 'html5-qrcode';
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 
 window.Chart = Chart;
 window.Html5Qrcode = Html5Qrcode;
+window.Html5QrcodeSupportedFormats = Html5QrcodeSupportedFormats;
 gsap.registerPlugin(Flip, ScrollTrigger);
 
 document.addEventListener('DOMContentLoaded', () => {

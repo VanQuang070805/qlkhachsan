@@ -13,7 +13,8 @@ x-laravel-common-env: &laravel-common-env
   DB_DATABASE: ${DB_DATABASE:-qlkhachsan}
   DB_USERNAME: ${DB_USERNAME:-royal_app}
   DB_PASSWORD: ${DB_PASSWORD}
-  SESSION_DRIVER: database
+  SESSION_DRIVER: ${SESSION_DRIVER:-redis}
+  SESSION_CONNECTION: ${SESSION_CONNECTION:-default}
   SESSION_LIFETIME: ${SESSION_LIFETIME:-120}
   SESSION_ENCRYPT: "true"
   SESSION_HTTP_ONLY: "true"

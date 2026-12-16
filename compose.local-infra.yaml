@@ -24,7 +24,7 @@ x-laravel-env: &laravel-env
   FACE_PC_SERVICE_URL: http://host.docker.internal:8001
   GEMINI_CHAT_MODEL: gemini-3.1-flash-lite
   KAFKA_BROKERS: kafka:9092
-  PHP_CLI_SERVER_WORKERS: 2
+  PHP_CLI_SERVER_WORKERS: 6
 
 x-laravel-volumes: &laravel-volumes
   - .:/var/www/html

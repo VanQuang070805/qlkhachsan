@@ -38,7 +38,7 @@ class CheckInTokenService
 
     public function qrPayload(Booking $booking): string
     {
-        $booking->loadMissing('rooms.roomType');
+        $booking->loadMissing('rooms');
 
         $roomNumbers = $booking->rooms
             ->pluck('room_number')
@@ -47,33 +47,12 @@ class CheckInTokenService
             ->values()
             ->implode(',');
 
-        $roomTypes = $booking->rooms
-            ->map(fn ($room) => $room->roomType?->type_name)
-            ->filter()
-            ->unique()
-            ->map(fn ($name) => Str::limit(Str::ascii((string) $name), 36, ''))
-            ->values()
-            ->implode(',');
-
-        $checkIn = $booking->check_in ? Carbon::parse($booking->check_in)->format('Y-m-d') : '';
-        $checkOut = $booking->check_out ? Carbon::parse($booking->check_out)->format('Y-m-d') : '';
-
         $segments = [
             self::QR_PREFIX.$this->issue($booking),
             'HOTEL:Rosaliza Hotel',
             'BOOKING:#'.$booking->id,
             'ROOMS:'.($roomNumbers !== '' ? $roomNumbers : 'TBA'),
         ];
-
-        if ($roomTypes !== '') {
-            $segments[] = 'TYPE:'.$roomTypes;
-        }
-        if ($checkIn !== '') {
-            $segments[] = 'IN:'.$checkIn.' 14:00';
-        }
-        if ($checkOut !== '') {
-            $segments[] = 'OUT:'.$checkOut.' 12:00';
-        }
 
         return implode('|', $segments);
     }

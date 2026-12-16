@@ -114,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const lenis = reduceMotion ? null : new Lenis({
         anchors: false,
-        lerp: 0.1,
+        lerp: 0.16,
         smoothWheel: true,
         syncTouch: false,
     });

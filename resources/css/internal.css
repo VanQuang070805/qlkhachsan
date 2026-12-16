@@ -1837,9 +1837,12 @@ body.has-active-modal {
         font-size: 14.5px !important;
         font-weight: 700 !important;
         border-radius: 12px !important;
-        display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
+    }
+    .staff-workspace .right-panel .staff-action-btn[style*="display: none"],
+    .staff-workspace .right-panel .staff-action-btn[hidden] {
+        display: none !important;
     }
 
     /* Operational Modals on Mobile */

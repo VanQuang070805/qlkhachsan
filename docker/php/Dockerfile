@@ -53,6 +53,8 @@ COPY --chown=www-data:www-data . /var/www/html
 COPY --from=vendor --chown=www-data:www-data /app/vendor /var/www/html/vendor
 COPY --from=frontend --chown=www-data:www-data /app/public/build /var/www/html/public/build
 COPY --from=frontend --chown=www-data:www-data /app/public/build /usr/local/share/royal-build
+COPY docker/php/zz-opcache-prod.ini /usr/local/etc/php/conf.d/zz-opcache-prod.ini
+COPY docker/php/zz-fpm-pool.conf /usr/local/etc/php-fpm.d/zz-fpm-pool.conf
 COPY docker/php/entrypoint.sh /usr/local/bin/royal-entrypoint.sh
 
 RUN sed -i 's/\r$//' /usr/local/bin/royal-entrypoint.sh \
