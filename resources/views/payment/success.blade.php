@@ -7,12 +7,12 @@
     .booking-success-backdrop {
         position: fixed;
         inset: 0;
-        z-index: 1050;
+        z-index: 1200;
         background: rgba(15, 23, 42, 0.72);
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: center;
         padding: 20px;
         overflow-y: auto;
@@ -32,6 +32,7 @@
         box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.35);
         max-width: 440px;
         width: 100%;
+        margin: auto;
         position: relative;
         padding: 36px 28px 28px;
         animation: modalScaleIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -42,6 +43,7 @@
         box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.35);
         max-width: 400px;
         width: 100%;
+        margin: auto;
         position: relative;
         padding: 32px 24px 24px;
         animation: modalScaleIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -220,11 +222,8 @@
 
     if (empty($qr_base64) && !empty($checkin_token)) {
         try {
-            $qrObj = \Endroid\QrCode\QrCode::create($checkin_token)
-                ->setSize(288)
-                ->setMargin(16);
-            $writer = new \Endroid\QrCode\Writer\PngWriter();
-            $qr_base64 = base64_encode($writer->write($qrObj)->getString());
+            $pngBytes = \App\Support\PurePhpQrPng::generate($checkin_token, 288, 16);
+            $qr_base64 = $pngBytes !== '' ? base64_encode($pngBytes) : null;
         } catch (\Throwable $e) {
             $qr_base64 = null;
         }
@@ -294,7 +293,7 @@
         </div>
 
         {{-- Cụm 2 nút: Mã Check-in & Xem Lịch Sử --}}
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <div style="display: grid; grid-template-columns: {{ $checkin_token ? '1fr 1fr' : '1fr' }}; gap: 10px;">
             @if($checkin_token)
             <button type="button" class="btn-action-checkin" onclick="openQrModal()">
                 <i class="bi bi-qr-code" style="font-size: 15px;"></i>

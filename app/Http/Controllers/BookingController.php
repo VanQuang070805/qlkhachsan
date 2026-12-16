@@ -25,7 +25,7 @@ class BookingController extends Controller
         if (!$request->has('room_ids') && $request->filled('room_id')) {
             $request->merge(['room_ids' => [$request->input('room_id')]]);
         }
-        $request->validate([
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'room_ids' => 'required|array|min:1|max:25',
             'room_ids.*' => 'required|integer|distinct|exists:rooms,id',
             'check_in' => 'required|date_format:Y-m-d|after_or_equal:today',
@@ -34,6 +34,15 @@ class BookingController extends Controller
             'children' => 'nullable|integer|min:0|max:100',
             'booking_id' => 'nullable|integer|min:1',
         ]);
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                throw new \Illuminate\Validation\ValidationException($validator);
+            }
+
+            return redirect()->route('rooms.index')
+                ->withErrors($validator)
+                ->with('error', $validator->errors()->first() ?: 'Vui lòng chọn phòng và ngày hợp lệ trước khi đặt.');
+        }
         $roomIds   = (array) $request->input('room_ids', []);
         $checkIn   = $request->input('check_in');
         $checkOut  = $request->input('check_out');
@@ -54,19 +63,24 @@ class BookingController extends Controller
         }
 
         $excludeBookingId = null;
+        $editingBooking = null;
         if ($request->filled('booking_id')) {
             $ownedPending = Booking::query()
                 ->whereKey((int) $request->input('booking_id'))
                 ->where('user_id', Auth::id())
                 ->where('status', 'pending')
-                ->first(['id']);
-            $excludeBookingId = $ownedPending?->id;
+                ->where('payment_status', '!=', 'paid')
+                ->first();
+            if ($ownedPending && ! $ownedPending->paymentHoldExpired()) {
+                $excludeBookingId = $ownedPending->id;
+                $editingBooking = $ownedPending;
+            }
         }
 
         $reservedRoomIds = Booking::reservedRoomIds($checkIn, $checkOut, $excludeBookingId);
         $rooms = Room::with('roomType')
             ->whereIn('id', $roomIds)
-            ->where('status', Room::STATUS_AVAILABLE)
+            ->bookableForCheckIn($checkIn)
             ->whereNotIn('id', $reservedRoomIds)
             ->get();
 
@@ -76,6 +90,10 @@ class BookingController extends Controller
         }
 
         $nights = Carbon::parse($checkIn)->diffInDays(Carbon::parse($checkOut));
+        if ($nights < 1 || $nights > 30) {
+            return redirect()->route('rooms.index')
+                ->with('error', 'Thời gian lưu trú phải từ 1 đến 30 đêm.');
+        }
         $total  = 0;
         foreach ($rooms as $room) {
             $basePrice = (float) ($room->roomType?->price ?? 0);
@@ -95,7 +113,7 @@ class BookingController extends Controller
 
         return view('booking.create', compact(
             'roomIds','rooms', 'checkIn', 'checkOut',
-            'adults', 'children', 'nights', 'total', 'user', 'totalMaxGuests'
+            'adults', 'children', 'nights', 'total', 'user', 'totalMaxGuests', 'editingBooking'
         ));
     }
 
@@ -108,6 +126,7 @@ class BookingController extends Controller
             ? now('Asia/Ho_Chi_Minh')->addDay()->toDateString()
             : now('Asia/Ho_Chi_Minh')->toDateString();
         $validated = $request->validate([
+            'booking_id'     => 'nullable|integer|min:1',
             'room_ids'       => 'required|array|min:1|max:25',
             'room_ids.*'     => 'integer|distinct|exists:rooms,id',
             'check_in'       => 'required|date_format:Y-m-d|after_or_equal:today',
@@ -126,6 +145,20 @@ class BookingController extends Controller
         }
 
         return \Illuminate\Support\Facades\DB::transaction(function () use ($validated) {
+            $existingPending = null;
+            if (! empty($validated['booking_id'])) {
+                $candidatePending = Booking::query()
+                    ->whereKey((int) $validated['booking_id'])
+                    ->where('user_id', Auth::id())
+                    ->where('status', 'pending')
+                    ->where('payment_status', '!=', 'paid')
+                    ->lockForUpdate()
+                    ->first();
+                if ($candidatePending && ! $candidatePending->paymentHoldExpired()) {
+                    $existingPending = $candidatePending;
+                }
+            }
+
             $lockedRooms = Room::query()
                 ->whereIn('id', $validated['room_ids'])
                 ->orderBy('id')
@@ -146,9 +179,9 @@ class BookingController extends Controller
             $lockedRooms->each(fn (Room $room) => $room->setRelation('roomType', $roomTypes->get($room->room_type_id)));
 
             // Lấy phòng và kiểm tra còn trống (loại trừ phòng đã có booking chưa huỷ trong cùng khoảng ngày)
-            $bookedRoomIds = Booking::reservedRoomIds($validated['check_in'], $validated['check_out']);
+            $bookedRoomIds = Booking::reservedRoomIds($validated['check_in'], $validated['check_out'], $existingPending?->id);
             $rooms = $lockedRooms->filter(fn (Room $room) =>
-                $room->status === Room::STATUS_AVAILABLE && ! $bookedRoomIds->contains($room->id)
+                $room->isBookableForCheckIn($validated['check_in']) && ! $bookedRoomIds->contains($room->id)
             )->values();
 
             if ($rooms->count() !== count($validated['room_ids'])) {
@@ -172,24 +205,40 @@ class BookingController extends Controller
 
             $total = round($total);
 
-            $booking = Booking::create([
-                'user_id'        => Auth::id(),
-                'customer_name'  => $validated['customer_name'],
-                'customer_email' => $validated['customer_email'],
-                'customer_phone' => $validated['customer_phone'],
-                'check_in'       => $validated['check_in'],
-                'check_out'      => $validated['check_out'],
-                'adult_count'    => $validated['adult_count'],
-                'child_count'    => $validated['child_count'],
-                'total_price'    => $total,
-                'deposit_amount' => round($total * 0.5),
-                'payment_method' => null,
-                'payment_status' => 'pending',
-                'status'         => 'pending',
-            ]);
+            if ($existingPending) {
+                $existingPending->update([
+                    'customer_name'  => $validated['customer_name'],
+                    'customer_email' => $validated['customer_email'],
+                    'customer_phone' => $validated['customer_phone'],
+                    'check_in'       => $validated['check_in'],
+                    'check_out'      => $validated['check_out'],
+                    'adult_count'    => $validated['adult_count'],
+                    'child_count'    => $validated['child_count'],
+                    'total_price'    => $total,
+                    'deposit_amount' => round($total * 0.5),
+                ]);
+                $existingPending->rooms()->sync($rooms->pluck('id'));
+                $booking = $existingPending;
+            } else {
+                $booking = Booking::create([
+                    'user_id'        => Auth::id(),
+                    'customer_name'  => $validated['customer_name'],
+                    'customer_email' => $validated['customer_email'],
+                    'customer_phone' => $validated['customer_phone'],
+                    'check_in'       => $validated['check_in'],
+                    'check_out'      => $validated['check_out'],
+                    'adult_count'    => $validated['adult_count'],
+                    'child_count'    => $validated['child_count'],
+                    'total_price'    => $total,
+                    'deposit_amount' => round($total * 0.5),
+                    'payment_method' => null,
+                    'payment_status' => 'pending',
+                    'status'         => 'pending',
+                ]);
 
-            // Gán phòng vào booking_rooms pivot (chưa đánh dấu booked, chờ thanh toán xong)
-            $booking->rooms()->attach($rooms->pluck('id'));
+                // Gán phòng vào booking_rooms pivot (chưa đánh dấu booked, chờ thanh toán xong)
+                $booking->rooms()->attach($rooms->pluck('id'));
+            }
 
             $currentUser = Auth::user();
             if ($currentUser instanceof \App\Models\User && empty($currentUser->phone)) {
@@ -215,8 +264,9 @@ class BookingController extends Controller
             abort(403);
         }
 
-        $checkin_token = in_array($booking->status, ['confirmed', 'checked_in'], true)
-            ? app(\App\Services\CheckInTokenService::class)->qrPayload($booking)
+        $tokens = app(\App\Services\CheckInTokenService::class);
+        $checkin_token = $tokens->canDisplayQr($booking)
+            ? $tokens->qrPayload($booking)
             : null;
 
         return view('booking.success', compact('booking', 'checkin_token'));
@@ -227,46 +277,66 @@ class BookingController extends Controller
      */
     public function myBookings(Request $request)
     {
-        $filters = $request->validate([
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'status' => ['nullable', 'in:all,upcoming,completed,cancelled'],
-            'room_type' => ['nullable', 'integer', 'min:1'],
+            'room_type' => ['nullable'],
             'q' => ['nullable', 'string', 'max:100'],
         ]);
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                throw new \Illuminate\Validation\ValidationException($validator);
+            }
+
+            return redirect()->route('booking.mine')->withErrors($validator);
+        }
+        $filters = $validator->validated();
         $status = $filters['status'] ?? 'all';
-        $roomTypeId = isset($filters['room_type']) ? (int) $filters['room_type'] : null;
-        $q = trim($filters['q'] ?? '');
-        $searchTerm = preg_replace('/^(mã|ma|đơn|don|phòng|phong|p\.|#)\s*/iu', '', $q) ?? $q;
+        $rawRoomType = $filters['room_type'] ?? null;
+        $roomTypeId = is_numeric($rawRoomType) && (int) $rawRoomType > 0 ? (int) $rawRoomType : null;
+        $q = trim((string) ($filters['q'] ?? ''));
+        $searchTerm = preg_replace('/^(?:(?:mã|ma)\s*(?:đơn|don)?|(?:đơn|don)|(?:phòng|phong)|p\.|#)+\s*#?\s*/iu', '', $q) ?? $q;
         $searchTerm = trim(ltrim($searchTerm, '#'));
+        $escapedSearchTerm = addcslashes($searchTerm, '%_\\');
         $noShows = app(\App\Services\ExpireNoShowBookings::class);
         Booking::query()->where('user_id', Auth::id())->where('status', 'confirmed')
             ->whereDate('check_in', '<=', now('Asia/Ho_Chi_Minh')->toDateString())
             ->pluck('id')->each(fn ($id) => $noShows->cancelIfDue((int) $id));
+        $pendingExpirer = app(\App\Services\ExpirePendingBookingHolds::class);
+        Booking::query()->where('user_id', Auth::id())
+            ->where('status', 'pending')
+            ->where('payment_status', 'pending')
+            ->pluck('id')->each(fn ($id) => $pendingExpirer->expireIfDue((int) $id));
 
-        $bookings = Booking::with(['rooms.roomType', 'stayExtensionLogs'])
+        $applySearchAndTypeFilter = function ($query) use ($roomTypeId, $searchTerm, $escapedSearchTerm) {
+            $query->when($roomTypeId, function ($qBuilder) use ($roomTypeId) {
+                $qBuilder->whereHas('rooms', fn ($rooms) => $rooms->where('rooms.room_type_id', $roomTypeId));
+            })->when($searchTerm !== '', function ($qBuilder) use ($searchTerm, $escapedSearchTerm) {
+                $qBuilder->where(function ($match) use ($searchTerm, $escapedSearchTerm) {
+                    $match->where('customer_name', 'like', "%{$escapedSearchTerm}%")
+                        ->orWhere('customer_phone', 'like', "%{$escapedSearchTerm}%")
+                        ->orWhereHas('rooms', fn ($rooms) => $rooms->where(fn ($roomMatch) => $roomMatch
+                            ->where('rooms.room_number', 'like', "%{$escapedSearchTerm}%")
+                            ->orWhereHas('roomType', fn ($types) => $types->where('room_types.type_name', 'like', "%{$escapedSearchTerm}%"))));
+                    if (ctype_digit($searchTerm)) {
+                        $match->orWhere('bookings.id', (int) $searchTerm);
+                    }
+                });
+            });
+        };
+
+        $bookings = Booking::with(['rooms.roomType', 'stayExtensionLogs', 'paymentLogs', 'reviews'])
             ->where('user_id', Auth::id())
             ->when($status !== 'all', fn ($query) => $query->whereIn('status', match ($status) {
                 'upcoming' => ['pending', 'confirmed', 'checked_in'],
                 'completed' => ['completed'],
                 'cancelled' => ['cancelled', 'rejected'],
             }))
-            ->when($roomTypeId, function ($query) use ($roomTypeId) {
-                $query->whereHas('rooms', fn ($rooms) => $rooms->where('room_type_id', $roomTypeId));
-            })
-            ->when($searchTerm !== '', function ($query) use ($searchTerm) {
-                $query->where(function ($match) use ($searchTerm) {
-                    $match->where('customer_name', 'like', "%{$searchTerm}%")
-                        ->orWhere('customer_phone', 'like', "%{$searchTerm}%")
-                        ->orWhereHas('rooms', fn ($rooms) => $rooms->where('room_number', 'like', "%{$searchTerm}%")
-                            ->orWhereHas('roomType', fn ($types) => $types->where('type_name', 'like', "%{$searchTerm}%")));
-                    if (ctype_digit($searchTerm)) {
-                        $match->orWhereKey((int) $searchTerm);
-                    }
-                });
-            })
+            ->tap($applySearchAndTypeFilter)
             ->orderByDesc((new Booking)->getCreatedAtColumn())
             ->paginate(10)->withQueryString();
 
         $bookingCounts = Booking::where('user_id', Auth::id())
+            ->tap($applySearchAndTypeFilter)
             ->selectRaw(
                 'COUNT(*) AS all_count,
                  COALESCE(SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END), 0) AS upcoming_count,
@@ -275,15 +345,39 @@ class BookingController extends Controller
                 ['pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'rejected']
             )->first();
 
+        $totalStayedNights = (int) Booking::where('user_id', Auth::id())
+            ->tap($applySearchAndTypeFilter)
+            ->whereIn('status', ['checked_in', 'completed'])
+            ->get(['check_in', 'check_out'])
+            ->sum(fn (Booking $booking) => max(1, (int) Carbon::parse($booking->check_in)->diffInDays(Carbon::parse($booking->check_out))));
+
         $roomTypes = \App\Models\RoomType::orderBy('price')->get(['id', 'type_name']);
 
+        $tokens = app(\App\Services\CheckInTokenService::class);
         $checkinTokens = $bookings->getCollection()
-            ->filter(fn (Booking $booking) => in_array($booking->status, ['confirmed', 'checked_in'], true))
+            ->filter(fn (Booking $booking) => $tokens->canDisplayQr($booking))
             ->mapWithKeys(fn (Booking $booking) => [
-                $booking->id => app(\App\Services\CheckInTokenService::class)->qrPayload($booking),
+                $booking->id => $tokens->qrPayload($booking),
             ]);
 
-        return view('booking.my_bookings', compact('bookings', 'bookingCounts', 'checkinTokens', 'status', 'q', 'roomTypeId', 'roomTypes'));
+        $stayExtensionService = app(\App\Services\StayExtensionService::class);
+        $extensionEligibilities = $bookings->getCollection()
+            ->filter(fn (Booking $booking) => $booking->status === 'checked_in')
+            ->mapWithKeys(fn (Booking $booking) => [
+                $booking->id => $stayExtensionService->inspectEligibility($booking, false),
+            ]);
+
+        return view('booking.my_bookings', compact(
+            'bookings',
+            'bookingCounts',
+            'totalStayedNights',
+            'checkinTokens',
+            'extensionEligibilities',
+            'status',
+            'q',
+            'roomTypeId',
+            'roomTypes'
+        ));
     }
 
     public function extendCustomerStay(Request $request, Booking $booking)
@@ -569,6 +663,13 @@ class BookingController extends Controller
             }
             if ($newStatus === Room::STATUS_AVAILABLE && ! in_array($room->status, [Room::STATUS_CLEANING, Room::STATUS_MAINTENANCE], true)) {
                 abort(422, 'Chỉ phòng đang dọn hoặc hoàn tất bảo trì mới được chuyển sang đang trống.');
+            }
+            if ($newStatus === Room::STATUS_MAINTENANCE) {
+                $today = now('Asia/Ho_Chi_Minh')->toDateString();
+                $tomorrow = now('Asia/Ho_Chi_Minh')->addDay()->toDateString();
+                if (Booking::reservedRoomIds($today, $tomorrow)->contains($room->id)) {
+                    abort(422, 'Phòng đang có lịch đặt trong hôm nay, không thể chuyển sang bảo trì.');
+                }
             }
 
             $room->update([

@@ -11,9 +11,9 @@ return [
 
     // ── VietQR ────────────────────────────────────────────
     'vietqr' => [
-        'bank_bin'     => env('VIETQR_BANK_BIN', '970422'),   // MB Bank mặc định
-        'account_no'   => env('VIETQR_ACCOUNT_NO'),
-        'account_name' => env('VIETQR_ACCOUNT_NAME'),
+        'bank_bin'     => env('VIETQR_BANK_BIN') ?: '970422',   // MB Bank mặc định
+        'account_no'   => env('VIETQR_ACCOUNT_NO') ?: '0945843588',
+        'account_name' => env('VIETQR_ACCOUNT_NAME') ?: 'THINH VAN QUANG',
         // SePay API — để polling giao dịch tự động
         'sepay_token'   => env('SEPAY_TOKEN'),
         'sepay_api_url' => env('SEPAY_API_URL', 'https://my.sepay.vn/userapi'),
@@ -40,7 +40,7 @@ return [
     'vnpay' => [
         'tmn_code'    => env('VNPAY_TMN_CODE'),
         'hash_secret' => env('VNPAY_HASH_SECRET'),
-        'url'         => env('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
+        'url'         => env('VNPAY_URL', 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html'),
     ],
 
 ];

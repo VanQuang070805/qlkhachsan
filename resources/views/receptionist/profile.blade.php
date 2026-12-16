@@ -7,6 +7,16 @@
 <div class="macos-profile-wrapper">
 
     {{-- ===== ALERTS FLASH ===== --}}
+    @if(session('error'))
+        <div class="macos-alert-banner alert-danger mb-3.5 w-100" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-triangle-fill text-danger fs-5"></i>
+                <span class="fw-semibold text-slate-800" style="font-size: 0.85rem;">{{ session('error') }}</span>
+            </div>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()" aria-label="Close"></button>
+        </div>
+    @endif
+
     @if(session('success_info'))
         <div class="macos-alert-banner alert-success mb-3.5 w-100" role="alert">
             <div class="d-flex align-items-center gap-2">
@@ -103,7 +113,7 @@
                                 <span>Phân quyền:</span>
                             </span>
                             <span class="text-slate-900 fw-bold" style="font-size: 0.82rem;">
-                                {{ $user->role === 'admin' ? 'Quản trị viên' : 'Nhân viên lễ tân' }}
+                                {{ $user->assignedRole?->name ?: ($user->role === 'admin' ? 'Quản trị viên' : 'Nhân viên lễ tân') }}
                             </span>
                         </div>
                     </div>
@@ -268,7 +278,16 @@
         </div>
 
         {{-- Form Đổi Mật Khẩu --}}
-        <form id="formPwd" method="POST" action="{{ route('staff.profile.update-password') }}" class="macos-modal-form-wrap">
+        @php
+            $profilePrefix = (
+                request()->is('admin*')
+                || in_array((int) request()->getPort(), [18082, 10802], true)
+                || strtolower((string) (request()->header('X-Portal-Context') ?: config('services.portal.context', ''))) === 'admin'
+                || str_contains(strtolower(request()->getHost()), 'admin')
+                || $user->role === 'admin'
+            ) ? 'admin' : 'staff';
+        @endphp
+        <form id="formPwd" method="POST" action="{{ route($profilePrefix.'.profile.update-password') }}" class="macos-modal-form-wrap">
             @csrf
 
             <div class="macos-modal-body">
@@ -354,7 +373,7 @@
         </div>
 
         {{-- Form Chỉnh Sửa Hồ Sơ --}}
-        <form id="formInfo" method="POST" action="{{ route('staff.profile.update-info') }}" class="macos-modal-form-wrap">
+        <form id="formInfo" method="POST" action="{{ route($profilePrefix.'.profile.update-info') }}" class="macos-modal-form-wrap">
             @csrf
 
             <div class="macos-modal-body">
@@ -381,7 +400,7 @@
                 <div class="modal-form-group">
                     <label class="modal-field-label">Vai trò &amp; Phân quyền</label>
                     <div class="modal-input-wrap position-relative">
-                        <input type="text" class="modal-field-input input-readonly font-monospace" value="{{ $user->role === 'admin' ? 'Quản trị viên (Admin)' : 'Nhân viên lễ tân (Staff)' }}" readonly disabled>
+                        <input type="text" class="modal-field-input input-readonly font-monospace" value="{{ $user->assignedRole?->name ?: ($user->role === 'admin' ? 'Quản trị viên (Admin)' : 'Nhân viên lễ tân (Staff)') }}" readonly disabled>
                     </div>
                 </div>
 
@@ -1158,6 +1177,14 @@ function openModal(modalId) {
         document.body.style.overflow = 'hidden';
     }
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    @if($errors->hasAny(['current_password', 'new_password']))
+        openModal('passwordModal');
+    @elseif($errors->hasAny(['fullname', 'email', 'phone']))
+        openModal('editProfileModal');
+    @endif
+});
 
 function closeModal(modalId) {
     const el = document.getElementById(modalId);

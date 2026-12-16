@@ -24,7 +24,7 @@ class HomeController extends Controller
             ->withAvg('reviews', 'rating')
             ->withCount('reviews')
             ->withCount(['rooms as available_count' => fn($q) => $q
-                ->where('status', Room::STATUS_AVAILABLE)
+                ->bookableForCheckIn($checkIn)
                 ->whereNotIn('rooms.id', $reservedRoomIds)])
             ->selectSub(function ($query) {
                 $query->from('booking_rooms')

@@ -10,7 +10,7 @@
     --sana-border: #E5E1D8;
     --sana-pill-bg: #F3EFE9;
     --sana-gold: #B89C72;
-    --sana-font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --sana-font: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .auth-brand__name {
@@ -427,7 +427,11 @@ body.auth-shell {
     color: #ffffff !important;
     letter-spacing: -0.01em !important;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5) !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif !important;
+    font-family: inherit !important;
+}
+
+body.auth-shell--internal {
+    font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
 }
 
 .sana-laptop .macos-card-spacer {

@@ -114,7 +114,7 @@ class StaffPortalApiController extends ApiController
             $reserved = Booking::reservedRoomIds($data['check_in'], $data['check_out']);
 
             if ($rooms->count() !== count($roomIds)
-                || $rooms->contains(fn (Room $r) => $r->status !== Room::STATUS_AVAILABLE)
+                || $rooms->contains(fn (Room $r) => ! $r->isBookableForCheckIn($data['check_in']))
                 || $reserved->intersect($roomIds)->isNotEmpty()) {
                 return ['error' => 'UNAVAILABLE'];
             }
@@ -230,7 +230,19 @@ class StaffPortalApiController extends ApiController
             if ($record->status !== 'checked_in') {
                 return ['error' => 'CONFLICT'];
             }
+
+            $lateFee = 0.0;
+            if (! $record->waive_late_fee && now('Asia/Ho_Chi_Minh')->greaterThan($record->scheduledCheckoutAt()->addHour())) {
+                $inHouseRooms = $record->rooms->whereIn('status', [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE]);
+                $billableRooms = $inHouseRooms->isNotEmpty() ? $inHouseRooms : $record->rooms;
+                $lateFee = round($billableRooms->sum(fn (Room $room) => (float) ($room->roomType?->price ?? 0)) * 0.5, 2);
+            }
+            $record->late_checkout_fee = $lateFee;
+
             if ($record->outstandingAmount() > 0) {
+                if ($lateFee > 0) {
+                    $record->update(['late_checkout_fee' => $lateFee]);
+                }
                 return ['error' => 'UNPAID'];
             }
 
@@ -238,6 +250,7 @@ class StaffPortalApiController extends ApiController
                 'status' => 'completed',
                 'actual_check_out' => now(),
                 'payment_status' => 'paid',
+                'late_checkout_fee' => $lateFee,
             ]);
 
             Room::whereIn('id', $record->rooms->pluck('id'))
@@ -296,6 +309,11 @@ class StaffPortalApiController extends ApiController
             $amount = (int) $request->input('amount', 0);
         }
 
+        $maxAllowed = $mode === 'hours' ? 12 : 30;
+        if ($amount < 1 || $amount > $maxAllowed) {
+            return $this->fail('VALIDATION_ERROR', 'Thời lượng gia hạn phải từ 1 đến '.$maxAllowed.' '.($mode === 'hours' ? 'giờ' : 'ngày').'.', 422);
+        }
+
         try {
             $result = app(StayExtensionService::class)->extend($record->id, $mode, $amount, true);
         } catch (DomainException $e) {
@@ -325,6 +343,14 @@ class StaffPortalApiController extends ApiController
         $staff = $this->requireStaff($request);
         $method = (string) $request->input('payment_method', 'cash');
         $waive = $request->boolean('waive_late_fee', false);
+
+        if ($method !== 'cash') {
+            return $this->fail(
+                'ONLINE_CHECKOUT_REQUIRES_GATEWAY',
+                'Thanh toán trả phòng qua cổng online (VietQR/MoMo/ZaloPay/VNPay) phải thực hiện qua cổng thanh toán và xác thực webhook.',
+                422
+            );
+        }
 
         $result = DB::transaction(function () use ($booking, $method, $waive, $staff) {
             $record = Booking::with('rooms.roomType')->lockForUpdate()->find($booking);
@@ -441,7 +467,17 @@ class StaffPortalApiController extends ApiController
             return $this->fail('REFUND_NOT_ELIGIBLE', 'Đơn đặt phòng không đủ điều kiện hoàn tiền hoặc đã được hoàn tiền.', 409);
         }
 
-        return $this->ok($this->formatStaffBooking($result['booking']));
+        $refundedBooking = $result['booking'];
+        if (! empty($refundedBooking->customer_email)) {
+            try {
+                \Illuminate\Support\Facades\Mail::to($refundedBooking->customer_email)
+                    ->send(new \App\Mail\BookingRefundedMail($refundedBooking, (string) ($request->input('provider_reference') ?: '')));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Staff API refund mail failed', ['booking_id' => $refundedBooking->id]);
+            }
+        }
+
+        return $this->ok($this->formatStaffBooking($refundedBooking));
     }
 
     public function rooms(Request $request)
@@ -475,7 +511,8 @@ class StaffPortalApiController extends ApiController
 
         $booking = $room->bookings()
             ->whereIn('bookings.status', ['confirmed', 'checked_in'])
-            ->latest('bookings.id')
+            ->orderByRaw("CASE WHEN bookings.status = 'checked_in' THEN 0 ELSE 1 END ASC")
+            ->orderBy('bookings.check_in')
             ->first();
 
         return $this->ok($booking ? $this->formatStaffBooking($booking->load('rooms.roomType')) : null);
@@ -489,7 +526,7 @@ class StaffPortalApiController extends ApiController
 
         $updated = DB::transaction(function () use ($room) {
             $locked = Room::lockForUpdate()->findOrFail($room->id);
-            if ($locked->status === Room::STATUS_OCCUPIED && $locked->needs_cleaning) {
+            if (in_array($locked->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true) && $locked->needs_cleaning) {
                 $locked->update([
                     'needs_cleaning' => false,
                     'cleaning_requested_at' => null,
@@ -560,6 +597,13 @@ class StaffPortalApiController extends ApiController
         $booking = Booking::with('rooms.roomType')->find($bookingId);
         if (! $booking) {
             return $this->fail('BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt phòng từ mã quét.', 404);
+        }
+
+        if (in_array((string) $booking->status, ['cancelled', 'rejected'], true)) {
+            return $this->fail('BOOKING_CANCELLED', 'Mã QR không còn hiệu lực do đơn đặt phòng #' . $booking->id . ' đã bị hủy.', 422);
+        }
+        if (in_array((string) $booking->status, ['checked_in', 'completed', 'checked_out'], true)) {
+            return $this->fail('BOOKING_ALREADY_PROCESSED', 'Đơn đặt phòng #' . $booking->id . ' đã nhận phòng hoặc đã hoàn tất.', 422);
         }
 
         return $this->ok($this->formatStaffBooking($booking));

@@ -529,6 +529,46 @@ class RosalizaUnifiedRemediationTest extends TestCase
             ->get(route('booking.mine', ['room_type' => $otherType->id]));
         $filteredEmpty->assertOk()->assertDontSee('Mã đơn #'.$booking->id);
 
+        // Searching by numeric ID, #ID, "Mã đơn #ID", room number, and non-matching room type works without 500 error
+        foreach ([(string) $booking->id, '#'.$booking->id, 'Mã đơn #'.$booking->id, (string) $roomA->room_number] as $queryTerm) {
+            $this->actingAs($customer)
+                ->withSession($customerSession)
+                ->get(route('booking.mine', ['q' => $queryTerm]))
+                ->assertOk()
+                ->assertSee('Mã đơn #'.$booking->id);
+        }
+        $this->actingAs($customer)
+            ->withSession($customerSession)
+            ->get(route('booking.mine', ['q' => $otherType->type_name]))
+            ->assertOk()
+            ->assertDontSee('Mã đơn #'.$booking->id)
+            ->assertSee('onkeydown="handleSearchKeydown(event)"', false)
+            ->assertDontSee('oninput="handleBookingFilter()"', false);
+
+        // Cancelled booking "Đặt lại" button links directly back to the exact RoomType detail page
+        $cancelledForRebook = Booking::create([
+            'user_id' => $customer->id,
+            'customer_name' => $customer->fullname,
+            'customer_email' => $customer->email,
+            'customer_phone' => '0987111222',
+            'check_in' => now('Asia/Ho_Chi_Minh')->addDays(5)->toDateString(),
+            'check_out' => now('Asia/Ho_Chi_Minh')->addDays(7)->toDateString(),
+            'adult_count' => 2,
+            'child_count' => 0,
+            'total_price' => 3000000,
+            'deposit_amount' => 1500000,
+            'payment_method' => 'vietqr',
+            'payment_status' => 'failed',
+            'status' => 'cancelled',
+        ]);
+        $cancelledForRebook->rooms()->attach($roomA->id);
+
+        $this->actingAs($customer)
+            ->withSession($customerSession)
+            ->get(route('booking.mine', ['status' => 'cancelled']))
+            ->assertOk()
+            ->assertSee(route('rooms.detail', ['id' => $roomA->room_type_id], true), false);
+
         // Item 2: Enriched Check-in QR payload contains room info AND passes staff scan endpoint
         $qrPayload = app(\App\Services\CheckInTokenService::class)->qrPayload($booking);
         $this->assertStringContainsString('HOTEL:Rosaliza Hotel', $qrPayload);
@@ -901,14 +941,17 @@ class RosalizaUnifiedRemediationTest extends TestCase
                 'status' => 'success',
             ]);
 
-            // Ngày nhận 01/12 nằm trong dịp lễ PriceSetting nên áp dụng mốc hủy trước 3 ngày
-            $this->assertSame(3, $holidayBooking->refundDeadlineDays());
+            // Ngày nhận 01/12 nằm trong dịp lễ PriceSetting nên áp dụng mốc hủy trước 5 ngày (ngày thường trước 3 ngày)
+            $this->assertSame(5, $holidayBooking->refundDeadlineDays());
             $this->assertTrue($holidayBooking->isRefundEligible());
 
             // 2. Luồng Hoàn / Hủy phòng: Khách hủy trước hạn -> Chờ hoàn 1.200.000đ -> Lễ tân xác nhận hoàn tiền
             $this->actingAs($customer)->withSession($customerSession)
                 ->post(route('booking.cancel', $holidayBooking->id), [
                     'reason' => 'Thay đổi lịch công tác đột xuất',
+                    'refund_bank_name' => 'MB Bank',
+                    'refund_account_number' => '098765432100',
+                    'refund_account_holder' => 'TRAN VAN KHACH',
                 ])
                 ->assertRedirect(route('booking.mine'))
                 ->assertSessionHas('success');
@@ -917,6 +960,7 @@ class RosalizaUnifiedRemediationTest extends TestCase
             $this->assertSame('cancelled', $holidayBooking->status);
             $this->assertSame('eligible', $holidayBooking->refund_status);
             $this->assertEquals(1200000, (float) $holidayBooking->refund_amount);
+            $this->assertNull($holidayBooking->nonRefundReason());
 
             $this->actingAs($staff)->withSession($staffSession)
                 ->patch(route('staff.bookings.refund', $holidayBooking->id), [
@@ -933,6 +977,71 @@ class RosalizaUnifiedRemediationTest extends TestCase
                 'provider_reference' => 'REF-VIETQR-9901',
                 'status' => 'completed',
             ]);
+
+            // 2B. Ngày thường (Thứ Ba 24/11/2026) áp dụng mốc hủy trước 3 ngày; đơn hủy trễ hạn (21/11/2026) ghi rõ lý do không hoàn tiền ở Mail, Khách hàng, Staff và Admin
+            $weekdayCheckSample = new Booking(['check_in' => '2026-11-24']);
+            $this->assertSame(3, $weekdayCheckSample->refundDeadlineDays());
+
+            \Illuminate\Support\Facades\Mail::fake();
+            $lateCancelBooking = Booking::create([
+                'user_id' => $customer->id,
+                'customer_name' => $customer->fullname,
+                'customer_email' => $customer->email,
+                'customer_phone' => $customer->phone,
+                'check_in' => '2026-11-21',
+                'check_out' => '2026-11-22',
+                'adult_count' => 2,
+                'child_count' => 0,
+                'total_price' => 1000000,
+                'deposit_amount' => 500000,
+                'payment_method' => 'vietqr',
+                'payment_status' => 'paid',
+                'status' => 'confirmed',
+            ]);
+            $lateCancelBooking->rooms()->attach($room->id);
+            \App\Models\PaymentLog::create([
+                'booking_id' => $lateCancelBooking->id,
+                'gateway' => 'vietqr',
+                'transaction_id' => 'DEP-LATE-CANCEL-01',
+                'amount' => 500000,
+                'purpose' => 'deposit',
+                'status' => 'success',
+            ]);
+
+            $this->actingAs($customer)->withSession($customerSession)
+                ->post(route('booking.cancel', $lateCancelBooking->id), [
+                    'reason' => 'Bận việc gấp sát ngày',
+                ])
+                ->assertRedirect(route('booking.mine'));
+
+            $lateCancelBooking->refresh();
+            $this->assertSame('none', $lateCancelBooking->refund_status);
+            $expectedReasonSnippet = 'Hủy quá thời hạn hoàn cọc';
+            $this->assertStringContainsString($expectedReasonSnippet, (string) $lateCancelBooking->nonRefundReason());
+
+            \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\BookingCancelledMail::class, function ($mail) use ($lateCancelBooking, $expectedReasonSnippet) {
+                $rendered = $mail->render();
+                return $mail->booking->id === $lateCancelBooking->id
+                    && str_contains($rendered, 'Lý do không hoàn tiền:')
+                    && str_contains($rendered, $expectedReasonSnippet);
+            });
+
+            $this->actingAs($customer)->withSession($customerSession)
+                ->get(route('booking.mine', ['status' => 'cancelled']))
+                ->assertOk()
+                ->assertSee($expectedReasonSnippet);
+
+            $this->actingAs($staff)->withSession($staffSession)
+                ->get(route('staff.cancellations'))
+                ->assertOk()
+                ->assertSee('Lý do không hoàn:')
+                ->assertSee($expectedReasonSnippet);
+
+            $this->actingAs($admin)->withSession($adminSession)
+                ->get(route('admin.booking-calendar.show', $lateCancelBooking))
+                ->assertOk()
+                ->assertSee('Lý do không hoàn tiền:')
+                ->assertSee($expectedReasonSnippet);
 
             // 3. Luồng Nhận phòng -> Gia hạn theo giờ -> Gia hạn theo ngày -> Trả phòng kèm phụ thu quá giờ
             Carbon::setTestNow(Carbon::parse('2026-11-25 14:30:00', 'Asia/Ho_Chi_Minh'));

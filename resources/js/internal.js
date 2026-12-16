@@ -155,11 +155,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Keep the booking destination visually identical in both internal portals.
-    document.querySelectorAll('.workspace-sidebar a[href*="/staff/bookings"] i').forEach(icon => {
-        icon.className = 'bi bi-calendar2-check';
-    });
-
     window.animateInternalRoomLayout = mutate => {
         const rooms = document.querySelectorAll('.room-card-wrapper');
         if (reduceMotion || !rooms.length) { mutate(); return; }
@@ -231,8 +226,9 @@ document.addEventListener('DOMContentLoaded', () => {
             record.hidden = !(record.dataset.search.toLocaleLowerCase('vi').includes(query) && (!cancellationStatus.value || record.dataset.status === cancellationStatus.value));
             if (!record.hidden) visible++;
         });
-        const empty = document.querySelector('[data-cancellation-empty]');
-        if (empty) empty.hidden = visible > 0;
+        document.querySelectorAll('[data-cancellation-empty]').forEach(empty => {
+            empty.hidden = visible > 0;
+        });
     };
     cancellationSearch?.addEventListener('input', filterCancellations);
     cancellationStatus?.addEventListener('change', filterCancellations);
@@ -257,6 +253,18 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelector('[data-refund-form]').action = trigger.dataset.refundUrl;
         document.querySelector('[data-refund-customer]').textContent = trigger.dataset.refundName;
         document.querySelector('[data-refund-total]').textContent = trigger.dataset.refundAmount;
+        const refInput = document.getElementById('refund-provider-reference');
+        if (refInput) refInput.value = '';
+        const bankBox = document.querySelector('[data-refund-bank-box]');
+        if (bankBox) {
+            const hasBank = Boolean(trigger.dataset.refundAccount || trigger.dataset.refundBank);
+            bankBox.hidden = !hasBank;
+            if (hasBank) {
+                document.querySelector('[data-refund-bank-label]').textContent = trigger.dataset.refundBank || 'Chưa cung cấp';
+                document.querySelector('[data-refund-account-label]').textContent = trigger.dataset.refundAccount || 'Chưa cung cấp';
+                document.querySelector('[data-refund-holder-label]').textContent = trigger.dataset.refundHolder || 'Chưa cung cấp';
+            }
+        }
     });
     document.querySelector('[data-refund-form]')?.addEventListener('submit', event => {
         const submit = event.target.querySelector('[type=submit]');

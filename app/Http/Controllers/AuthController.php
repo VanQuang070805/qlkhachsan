@@ -59,8 +59,15 @@ class AuthController extends Controller
         if (!$user->isVerified()) {
             // Lưu email để trang verify dùng lại
             session(['pending_verify_email' => $user->email]);
-            return redirect()->route('verify')
-                ->with('error', 'Tài khoản chưa được xác thực. Vui lòng nhập mã OTP.');
+            $verifyMsg = 'Tài khoản chưa được xác thực. Vui lòng nhập mã OTP.';
+            if ($request->expectsJson()) {
+                session()->flash('error', $verifyMsg);
+                return response()->json([
+                    'success' => true,
+                    'redirect' => route('verify'),
+                ]);
+            }
+            return redirect()->route('verify')->with('error', $verifyMsg);
         }
 
         $remember = $request->boolean('remember');
@@ -96,30 +103,61 @@ class AuthController extends Controller
 
     public function account()
     {
-        return view('auth.account', ['user' => auth()->user()]);
+        $user = auth()->user();
+        $stayedCount = (int) $user->bookings()
+            ->whereIn('status', ['checked_in', 'completed'])
+            ->count();
+
+        return view('auth.account', [
+            'user' => $user,
+            'stayedCount' => $stayedCount,
+        ]);
     }
 
     public function updateAccount(Request $request)
     {
         $user = auth()->user();
-        $request->merge(['email' => mb_strtolower(trim((string) $request->email))]);
+        $request->merge([
+            'fullname' => preg_replace('/\s+/u', ' ', trim((string) $request->input('fullname', ''))),
+            'email' => mb_strtolower(trim((string) $request->input('email', $user->email))),
+            'phone' => trim((string) $request->input('phone', '')),
+        ]);
         $validated = $request->validate([
             'fullname' => 'required|string|min:2|max:200',
             'email' => ['required', 'email', 'max:200', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['required', 'regex:/^0[0-9]{9}$/'],
         ], [
             'fullname.required' => 'Vui lòng nhập họ và tên.',
+            'fullname.min' => 'Họ và tên cần có ít nhất 2 ký tự.',
+            'fullname.max' => 'Họ và tên không được vượt quá 200 ký tự.',
             'email.required' => 'Vui lòng nhập email.',
             'email.email' => 'Email chưa đúng định dạng.',
             'email.unique' => 'Email này đã được sử dụng.',
+            'phone.required' => 'Vui lòng nhập số điện thoại.',
             'phone.regex' => 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.',
         ]);
 
-        if ($validated['email'] !== mb_strtolower($user->email)) {
+        if ($validated['email'] !== mb_strtolower((string) $user->email)) {
             return back()->withInput()->withErrors(['email' => 'Đổi email cần xác minh lại. Chức năng này hiện chưa được bật.']);
         }
 
-        $user->update($validated);
+        $user->update([
+            'fullname' => $validated['fullname'],
+            'phone' => $validated['phone'],
+        ]);
+
+        $syncedCustomer = [
+            'id'       => $user->id,
+            'fullname' => $user->fullname,
+            'email'    => $user->email,
+            'phone'    => $user->phone,
+            'role'     => $user->role,
+            'verified' => $user->verified,
+        ];
+        session([
+            'customer_user' => $syncedCustomer,
+            'user'          => $syncedCustomer,
+        ]);
 
         return back()->with('success', 'Thông tin cá nhân đã được cập nhật.');
     }
@@ -260,12 +298,29 @@ class AuthController extends Controller
                 ->with('error', 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.');
         }
 
+        if ($user->otp_expires_at && Carbon::now()->greaterThan($user->otp_expires_at)) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.',
+                    'errors' => ['otp' => ['Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.']]
+                ], 422);
+            }
+            return back()->with('error', 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.');
+        }
+
         if (!$user->otp_code || !Hash::check($request->otp, $user->otp_code)) {
             $attempts = (int) session('verify_otp_attempts', 0) + 1;
             session(['verify_otp_attempts' => $attempts]);
             if ($attempts >= 5) {
-                $user->update(['otp_code' => null, 'otp_expires_at' => null]);
+                $user->update(['otp_expires_at' => Carbon::now()->subSecond()]);
                 session()->forget('verify_otp_attempts');
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => 'Bạn đã nhập sai quá 5 lần. Mã OTP hiện tại đã hết hiệu lực, vui lòng yêu cầu gửi lại mã mới.',
+                        'errors' => ['otp' => ['Bạn đã nhập sai quá 5 lần. Mã OTP hiện tại đã hết hiệu lực, vui lòng yêu cầu gửi lại mã mới.']]
+                    ], 422);
+                }
+                return back()->with('error', 'Bạn đã nhập sai quá 5 lần. Mã OTP hiện tại đã hết hiệu lực, vui lòng yêu cầu gửi lại mã mới.');
             }
             if ($request->expectsJson()) {
                 return response()->json([
@@ -274,16 +329,6 @@ class AuthController extends Controller
                 ], 422);
             }
             return back()->with('error', 'Mã OTP không đúng. Vui lòng thử lại.');
-        }
-
-        if (Carbon::now()->greaterThan($user->otp_expires_at)) {
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'message' => 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.',
-                    'errors' => ['otp' => ['Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.']]
-                ], 422);
-            }
-            return back()->with('error', 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.');
         }
 
         $user->update([
@@ -323,28 +368,48 @@ class AuthController extends Controller
         ]);
 
         session()->forget(['reset_email', 'reset_verified', 'reset_verified_at', 'reset_otp_attempts']);
-        session(['reset_email' => $request->email]);
         $user = User::where('role', 'customer')->where('email', $request->email)->first();
 
-        // Luôn trả lời thành công để tránh user enumeration
-        if ($user) {
-            $isLocked = ($user->role !== 'customer' && !$user->verified) || ($user->role === 'customer' && !$user->verified && !$user->otp_code);
-            if (!$isLocked) {
-                [$otp, $expiresAt] = $this->generateOtp();
-
-                $user->update([
-                    'otp_code'       => Hash::make($otp),
-                    'otp_expires_at' => $expiresAt,
-                ]);
-
-                $this->scheduleOtpEmail($user, $otp, 'Đặt lại mật khẩu Rosaliza Hotel');
-            }
-        } else {
-            Hash::make(bin2hex(random_bytes(16)));
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'email' => 'Email này chưa được đăng ký tài khoản khách hàng. Vui lòng kiểm tra lại.',
+            ]);
         }
 
-        return redirect()->route('password.verify-otp')
-            ->with('success', 'Nếu email tồn tại, mã OTP đã được gửi đến hộp thư của bạn.');
+        $isLocked = ! $user->verified && ! $user->otp_code;
+        if ($isLocked) {
+            throw ValidationException::withMessages([
+                'email' => 'Tài khoản này đã bị khóa. Vui lòng liên hệ quản trị viên.',
+            ]);
+        }
+
+        if (! $user->verified) {
+            session(['verify_email' => $user->email]);
+            throw ValidationException::withMessages([
+                'email' => 'Tài khoản chưa xác thực OTP đăng ký. Vui lòng hoàn tất xác thực email trước khi đặt lại mật khẩu.',
+            ]);
+        }
+
+        session(['reset_email' => $user->email, 'last_otp_sent' => time()]);
+        [$otp, $expiresAt] = $this->generateOtp();
+
+        $user->update([
+            'otp_code'       => Hash::make($otp),
+            'otp_expires_at' => $expiresAt,
+        ]);
+
+        $this->scheduleOtpEmail($user, $otp, 'Đặt lại mật khẩu Rosaliza Hotel');
+
+        session()->flash('success', 'Mã OTP khôi phục mật khẩu đã được gửi đến ' . $user->email . '.');
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'redirect' => route('password.verify-otp'),
+            ]);
+        }
+
+        return redirect()->route('password.verify-otp');
     }
 
     // ──────────────────────────────────────────────────────────
@@ -377,11 +442,21 @@ class AuthController extends Controller
         $email = session('reset_email');
         $user  = User::where('role', 'customer')->where('email', $email)->first();
 
+        if ($user && $user->otp_expires_at && Carbon::now()->greaterThan($user->otp_expires_at)) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.',
+                    'errors' => ['otp' => ['Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.']]
+                ], 422);
+            }
+            return back()->with('error', 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.');
+        }
+
         if (!$user || !$user->otp_code || !Hash::check($request->otp, $user->otp_code)) {
             $attempts = (int) session('reset_otp_attempts', 0) + 1;
             session(['reset_otp_attempts' => $attempts]);
             if ($user && $attempts >= 5) {
-                $user->update(['otp_code' => null, 'otp_expires_at' => null]);
+                $user->update(['otp_expires_at' => Carbon::now()->subSecond()]);
                 session()->forget('reset_otp_attempts');
             }
             if ($request->expectsJson()) {
@@ -391,16 +466,6 @@ class AuthController extends Controller
                 ], 422);
             }
             return back()->with('error', 'Mã OTP không đúng.');
-        }
-
-        if (Carbon::now()->greaterThan($user->otp_expires_at)) {
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'message' => 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.',
-                    'errors' => ['otp' => ['Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.']]
-                ], 422);
-            }
-            return back()->with('error', 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại.');
         }
 
         // Xác nhận OTP hợp lệ → cho phép đặt lại mật khẩu
@@ -475,6 +540,7 @@ class AuthController extends Controller
         session()->forget(['reset_email', 'reset_verified', 'reset_verified_at', 'reset_otp_attempts']);
 
         if ($request->expectsJson()) {
+            session()->flash('success', 'Mật khẩu đã được đặt lại thành công. Vui lòng đăng nhập.');
             return response()->json([
                 'success' => true,
                 'message' => 'Mật khẩu đã được đặt lại thành công. Vui lòng đăng nhập.',
@@ -772,6 +838,8 @@ class AuthController extends Controller
                 return redirect()->route('password.verify-otp')->with('success', 'Nếu email tồn tại, mã OTP mới đã được gửi.');
             }
         }
+
+        session(['last_otp_sent' => time()]);
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true, 'message' => 'Nếu email tồn tại, mã OTP mới đã được gửi.']);

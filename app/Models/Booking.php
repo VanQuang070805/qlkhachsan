@@ -102,7 +102,7 @@ class Booking extends Model
         'payment_method', 'payment_status', 'status', 'late_checkout_fee',
         'deposit_amount', 'waive_late_fee',
         'cancelled_at', 'cancellation_reason',
-        'refund_status', 'refund_amount',
+        'refund_status', 'refund_amount', 'refund_bank_name', 'refund_account_number', 'refund_account_holder',
     ];
 
     protected $casts = [
@@ -125,10 +125,15 @@ class Booking extends Model
         $holdColumn = 'bookings.'.($bookingModel->getUpdatedAtColumn() ?: $bookingModel->getCreatedAtColumn());
         $roomIds = \Illuminate\Support\Facades\DB::table('booking_rooms')
             ->join('bookings', 'bookings.id', '=', 'booking_rooms.booking_id')
+            ->join('rooms', 'rooms.id', '=', 'booking_rooms.room_id')
             ->whereNotIn('bookings.status', ['cancelled', 'completed'])
             ->when($excludeId, fn ($query) => $query->where('bookings.id', '!=', $excludeId))
-            ->where('bookings.check_in', '<', $checkOut)
-            ->where('bookings.check_out', '>', $checkIn)
+            ->whereDate('bookings.check_in', '<', $checkOut)
+            ->whereDate('bookings.check_out', '>', $checkIn)
+            ->where(function ($query) {
+                $query->where('bookings.status', '!=', 'checked_in')
+                    ->orWhereIn('rooms.status', [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE]);
+            })
             ->where(function ($query) use ($holdColumn) {
                 $query->whereIn('bookings.status', ['confirmed', 'checked_in'])
                     ->orWhere('bookings.payment_status', 'paid')
@@ -140,8 +145,8 @@ class Booking extends Model
             ->join('bookings', 'bookings.id', '=', 'payment_logs.booking_id')
             ->where('bookings.status', 'checked_in')
             ->when($excludeId, fn ($query) => $query->where('bookings.id', '!=', $excludeId))
-            ->where('bookings.check_out', '>=', $checkIn)
-            ->where('bookings.check_out', '<', $checkOut)
+            ->whereDate('bookings.check_out', '>=', $checkIn)
+            ->whereDate('bookings.check_out', '<', $checkOut)
             ->where('payment_logs.purpose', 'stay_extension')
             ->where('payment_logs.status', 'pending')
             ->where('payment_logs.raw_response->mode', 'hours')
@@ -214,6 +219,11 @@ class Booking extends Model
         return $this->hasMany(FaceProfile::class);
     }
 
+    public function reviews()
+    {
+        return $this->hasMany(Review::class);
+    }
+
     // ── Status Helpers ─────────────────────────────────────
     public function isPaid(): bool      { return $this->payment_status === 'paid'; }
     public function isPending(): bool   { return $this->status === 'pending'; }
@@ -222,8 +232,11 @@ class Booking extends Model
 
     public function successfulPaymentAmount(): float
     {
-        $logged = (float) $this->paymentLogs()->where('status', 'success')->sum('amount');
-        return $logged > 0 ? $logged : ($this->isPaid() ? (float) $this->deposit_amount : 0.0);
+        $logged = $this->relationLoaded('paymentLogs')
+            ? (float) $this->paymentLogs->where('status', 'success')->sum('amount')
+            : (float) $this->paymentLogs()->where('status', 'success')->sum('amount');
+
+        return $logged > 0 ? $logged : (in_array($this->payment_status, ['paid', 'refunded'], true) ? (float) $this->deposit_amount : 0.0);
     }
 
     public function outstandingAmount(): float
@@ -238,17 +251,17 @@ class Booking extends Model
 
     // ── Refund Rule ────────────────────────────────────────
     /**
-     * Tính số ngày tối thiểu cần hủy trước để được hoàn tiền.
-     * - Check-in T2→T6: cần hủy trước 5 ngày
-     * - Check-in T7, CN, hoặc ngày lễ: cần hủy trước 3 ngày
+     * Tính số ngày tối thiểu cần hủy trước để được hoàn tiền:
+     * - Ngày thường (T2 - T6, không trùng ngày lễ): cần hủy trước tối thiểu 3 ngày
+     * - Cuối tuần (T7, CN) hoặc ngày lễ: cần hủy trước tối thiểu 5 ngày
      */
     public function refundDeadlineDays(): int
     {
         $checkIn    = Carbon::parse($this->check_in);
-        $isWeekend  = in_array($checkIn->dayOfWeek, [Carbon::SATURDAY, Carbon::SUNDAY]);
+        $isWeekend  = in_array($checkIn->dayOfWeek, [Carbon::SATURDAY, Carbon::SUNDAY], true);
         $isHoliday  = Holiday::isHoliday($checkIn);
 
-        return ($isWeekend || $isHoliday) ? 3 : 5;
+        return ($isWeekend || $isHoliday) ? 5 : 3;
     }
 
     /**
@@ -272,6 +285,82 @@ class Booking extends Model
     {
         $deadline = Carbon::parse($this->check_in)->subDays($this->refundDeadlineDays());
         return (int) Carbon::now()->diffInDays($deadline, false);
+    }
+
+    /**
+     * Giải thích cụ thể lý do không được hoàn tiền cho cả trang xem trước hủy phòng,
+     * chi tiết hoàn tiền của khách, email xác nhận hủy và cổng Lễ tân / Admin.
+     */
+    public function explainNonRefundReason(?Carbon $referenceTime = null): string
+    {
+        $checkIn = Carbon::parse($this->check_in);
+        $reasonLower = mb_strtolower(trim((string) $this->cancellation_reason), 'UTF-8');
+
+        if (str_contains($reasonLower, 'không đến nhận phòng') || str_contains($reasonLower, 'no-show')) {
+            return 'Khách không đến nhận phòng trước 18:00 ngày '.$checkIn->format('d/m/Y').' nên đơn bị hủy tự động và không hoàn tiền cọc theo quy định.';
+        }
+
+        $paidAmount = $this->successfulPaymentAmount();
+        if ($this->payment_method === 'cash' && $paidAmount <= 0) {
+            return 'Đơn đặt phòng chọn thanh toán tại quầy và chưa thu tiền cọc nên không phát sinh khoản hoàn tiền.';
+        }
+
+        if (! in_array($this->payment_status, ['paid', 'refunded'], true) || $paidAmount <= 0) {
+            return 'Đơn đặt phòng chưa ghi nhận giao dịch thanh toán tiền cọc thành công nên không phát sinh khoản hoàn tiền.';
+        }
+
+        $isHoliday = Holiday::isHoliday($checkIn);
+        $isWeekend = in_array($checkIn->dayOfWeek, [Carbon::SATURDAY, Carbon::SUNDAY], true);
+        $deadlineDays = $this->refundDeadlineDays();
+        $deadlineAt = $checkIn->copy()->subDays($deadlineDays)->startOfDay();
+        $dayCategory = $isHoliday ? 'ngày lễ / dịp cao điểm' : ($isWeekend ? 'cuối tuần' : 'ngày thường');
+        $evalTime = ($referenceTime ?: ($this->cancelled_at ? Carbon::parse($this->cancelled_at) : Carbon::now()))
+            ->copy()
+            ->timezone('Asia/Ho_Chi_Minh');
+
+        if ($evalTime->greaterThan($deadlineAt)) {
+            if ($this->status === 'cancelled' && $this->cancelled_at) {
+                return sprintf(
+                    'Hủy quá thời hạn hoàn cọc: Ngày nhận phòng %s (%s) cần hủy trước tối thiểu %d ngày (trước 00:00 ngày %s), nhưng đơn được hủy lúc %s.',
+                    $checkIn->format('d/m/Y'),
+                    $dayCategory,
+                    $deadlineDays,
+                    $deadlineAt->format('d/m/Y'),
+                    $evalTime->format('H:i d/m/Y')
+                );
+            }
+
+            return sprintf(
+                'Đã quá thời hạn hủy miễn phí: Ngày nhận phòng %s (%s) cần hủy trước tối thiểu %d ngày (trước 00:00 ngày %s). Hủy tại thời điểm này sẽ không được hoàn tiền cọc.',
+                $checkIn->format('d/m/Y'),
+                $dayCategory,
+                $deadlineDays,
+                $deadlineAt->format('d/m/Y')
+            );
+        }
+
+        return sprintf(
+            'Đơn không đủ điều kiện hoàn tiền cọc theo chính sách thời hạn hủy phòng của khách sạn (ngày nhận phòng %s - %s yêu cầu hủy trước tối thiểu %d ngày).',
+            $checkIn->format('d/m/Y'),
+            $dayCategory,
+            $deadlineDays
+        );
+    }
+
+    /**
+     * Trả về lý do không hoàn tiền cho đơn đã hủy không phát sinh hoàn (hoặc null nếu đơn được hoàn tiền).
+     */
+    public function nonRefundReason(): ?string
+    {
+        if ($this->status !== 'cancelled') {
+            return null;
+        }
+
+        if (in_array($this->refund_status, ['eligible', 'processing', 'refunded'], true) || (float) $this->refund_amount > 0) {
+            return null;
+        }
+
+        return $this->explainNonRefundReason($this->cancelled_at ? Carbon::parse($this->cancelled_at) : null);
     }
 
     // --- BÁO CÁO NÂNG CAO ---
@@ -304,10 +393,16 @@ class Booking extends Model
 
     private function reportReceivedAmountSql(): string
     {
-        return "CASE WHEN b.status = 'cancelled' THEN 0 ELSE COALESCE(
+        $gross = "COALESCE(
             NULLIF((SELECT SUM(pl.amount) FROM payment_logs pl WHERE pl.booking_id = b.id AND pl.status = 'success'), 0),
-            CASE WHEN b.payment_status = 'paid' THEN b.deposit_amount ELSE 0 END
-        ) END";
+            CASE WHEN b.payment_status IN ('paid', 'refunded') THEN b.deposit_amount ELSE 0 END
+        )";
+        $refunded = "COALESCE(
+            NULLIF((SELECT SUM(rt.amount) FROM refund_transactions rt WHERE rt.booking_id = b.id AND rt.status = 'completed'), 0),
+            CASE WHEN b.refund_status = 'refunded' THEN b.refund_amount ELSE 0 END
+        )";
+
+        return "CASE WHEN ($gross - $refunded) > 0 THEN ($gross - $refunded) ELSE 0 END";
     }
 
     public function getReportStats(array $filters): array

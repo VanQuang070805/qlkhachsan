@@ -18,7 +18,7 @@ class BookingCalendarTest extends TestCase
 
     public function test_admin_can_search_the_booking_calendar_by_room_number(): void
     {
-        $this->travelTo(Carbon::parse('2026-11-20 10:00:00', 'Asia/Ho_Chi_Minh'));
+        $this->travelTo(Carbon::parse('2026-11-20 12:30:00', 'Asia/Ho_Chi_Minh'));
         [$booking] = $this->bookingWithRoom('101', 'Nguyễn Minh Anh', 'confirmed');
         $admin = $this->internalUser('calendar-admin@example.test', 'admin');
 
@@ -35,10 +35,25 @@ class BookingCalendarTest extends TestCase
 
     public function test_authorized_staff_can_check_in_early_when_every_room_is_available(): void
     {
-        $this->travelTo(Carbon::parse('2026-11-20 09:30:00', 'Asia/Ho_Chi_Minh'));
-        [$booking, $room] = $this->bookingWithRoom('102', 'Trần Thu Hà', 'confirmed');
+        [$booking, $room] = $this->bookingWithRoom('102', 'Trần Thu Hà', 'confirmed', '2026-11-20');
         $staff = $this->internalUser('calendar-staff@example.test', 'receptionist');
 
+        // Before 12:00 on arrival day -> rejected and schedule shows "Check-in sớm từ 12:00"
+        $this->travelTo(Carbon::parse('2026-11-20 11:59:00', 'Asia/Ho_Chi_Minh'));
+        $this->asInternal($staff)
+            ->get(route('staff.booking-calendar', ['q' => '102']))
+            ->assertOk()
+            ->assertSee('Check-in sớm từ 12:00')
+            ->assertDontSee(route('staff.bookings.early-checkin', $booking->id), false);
+
+        $this->asInternal($staff)
+            ->patch(route('staff.bookings.early-checkin', $booking->id))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Chỉ hỗ trợ check-in sớm từ 12:00 đến 13:59 ngày nhận phòng.');
+        $this->assertSame('confirmed', $booking->fresh()->status);
+
+        // Between 12:00 and 13:59 on arrival day -> early check-in allowed
+        $this->travelTo(Carbon::parse('2026-11-20 12:15:00', 'Asia/Ho_Chi_Minh'));
         $this->asInternal($staff)
             ->patch(route('staff.bookings.early-checkin', $booking->id))
             ->assertRedirect()
@@ -52,7 +67,7 @@ class BookingCalendarTest extends TestCase
 
     public function test_early_check_in_still_rejects_a_booking_before_its_arrival_date(): void
     {
-        $this->travelTo(Carbon::parse('2026-11-20 09:30:00', 'Asia/Ho_Chi_Minh'));
+        $this->travelTo(Carbon::parse('2026-11-20 12:30:00', 'Asia/Ho_Chi_Minh'));
         [$booking] = $this->bookingWithRoom('103', 'Lê Quốc Bảo', 'confirmed', '2026-11-21');
         $staff = $this->internalUser('future-checkin@example.test', 'receptionist');
 
@@ -65,19 +80,34 @@ class BookingCalendarTest extends TestCase
         $this->travelBack();
     }
 
-    public function test_booking_detail_exposes_edit_cancel_and_early_checkin_actions(): void
+    public function test_booking_detail_exposes_edit_and_early_checkin_and_blocks_direct_delete_for_paid_booking(): void
     {
-        $this->travelTo(Carbon::parse('2026-11-20 10:00:00', 'Asia/Ho_Chi_Minh'));
-        [$booking] = $this->bookingWithRoom('104', 'Đỗ Ngọc Lan', 'confirmed');
+        $this->travelTo(Carbon::parse('2026-11-20 12:30:00', 'Asia/Ho_Chi_Minh'));
+        [$paidBooking] = $this->bookingWithRoom('104', 'Đỗ Ngọc Lan', 'confirmed', '2026-11-20', 'paid');
+        [$unpaidBooking] = $this->bookingWithRoom('114', 'Trần Minh Khôi', 'confirmed', '2026-11-21', 'pending');
         $staff = $this->internalUser('detail-staff@example.test', 'receptionist');
 
+        // Paid booking: shows edit + early check-in, hides direct delete/cancel form, and backend rejects DELETE with 409.
         $this->asInternal($staff)
-            ->get(route('staff.booking-calendar.show', $booking))
+            ->get(route('staff.booking-calendar.show', $paidBooking))
             ->assertOk()
             ->assertSee('Thông tin đặt phòng')
             ->assertSee('Check-in sớm')
             ->assertSee('Lưu thay đổi')
-            ->assertSee('Xóa booking');
+            ->assertDontSee('Hủy đặt chỗ này')
+            ->assertDontSee('name="_method" value="DELETE"', false);
+
+        $this->asInternal($staff)
+            ->delete(route('staff.booking-calendar.destroy', $paidBooking), ['reason' => 'Thử xóa đơn đã thanh toán'])
+            ->assertStatus(409);
+        $this->assertSame('confirmed', $paidBooking->fresh()->status);
+
+        // Unpaid booking: shows soft-cancel panel for releasing unpaid hold.
+        $this->asInternal($staff)
+            ->get(route('staff.booking-calendar.show', $unpaidBooking))
+            ->assertOk()
+            ->assertSee('Hủy đặt chỗ (chưa thanh toán)')
+            ->assertSee(route('staff.booking-calendar.destroy', $unpaidBooking), false);
 
         $this->travelBack();
     }
@@ -144,6 +174,81 @@ class BookingCalendarTest extends TestCase
 
         $this->postJson(route('staff.notifications.read'))->assertOk();
         $this->getJson(route('staff.notifications.index'))->assertJsonPath('unread_count', 1);
+        $this->travelBack();
+    }
+
+    public function test_admin_operational_routes_use_dedicated_admin_prefix_and_block_receptionists(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-20 12:30:00', 'Asia/Ho_Chi_Minh'));
+        [$booking] = $this->bookingWithRoom('202', 'Phạm Hoàng Nam', 'confirmed');
+        $admin = $this->internalUser('portal-admin@example.test', 'admin');
+        $staff = $this->internalUser('portal-staff@example.test', 'receptionist');
+
+        // Admin accesses Sơ đồ phòng under /admin/bookings and all internal actions use /admin/*
+        $this->asInternal($admin)
+            ->get(route('admin.bookings'))
+            ->assertOk()
+            ->assertSee(route('admin.cancellations'), false)
+            ->assertSee(route('admin.reception.booking-by-scan'), false)
+            ->assertSee(route('admin.reception.walkin'), false)
+            ->assertDontSee('href="'.route('staff.bookings').'"', false)
+            ->assertDontSee('href="'.route('staff.booking-calendar').'"', false);
+
+        // Admin accesses Lịch đặt phòng under /admin/booking-calendar
+        $this->asInternal($admin)
+            ->get(route('admin.booking-calendar', ['q' => '202']))
+            ->assertOk()
+            ->assertSee('Phạm Hoàng Nam')
+            ->assertSee(route('admin.booking-calendar.show', $booking), false)
+            ->assertSee(route('admin.bookings.early-checkin', $booking->id), false);
+
+        // Admin accesses Chi tiết lịch đặt phòng under /admin/booking-calendar/{booking}
+        $this->asInternal($admin)
+            ->get(route('admin.booking-calendar.show', $booking))
+            ->assertOk()
+            ->assertSee(route('admin.booking-calendar.update', $booking), false)
+            ->assertDontSee('name="_method" value="DELETE"', false);
+
+        // Admin accesses Face ID & IoT, Hủy phòng & hoàn tiền, Hồ sơ cá nhân under /admin/*
+        $this->asInternal($admin)->get(route('admin.iot'))->assertOk()->assertSee(route('admin.face-id.recognize'), false);
+        $this->asInternal($admin)->get(route('admin.cancellations'))->assertOk();
+        $this->asInternal($admin)->get(route('admin.profile'))->assertOk()->assertSee(route('admin.profile.update-info'), false);
+
+        // Admin notification feed generates /admin/* destination links
+        $this->asInternal($admin)
+            ->getJson(route('admin.notifications.index'))
+            ->assertOk()
+            ->assertJsonFragment(['url' => route('admin.booking-calendar.show', $booking)]);
+
+        // Receptionist cannot access /admin/bookings or /admin/booking-calendar
+        $this->asInternal($staff)->get(route('admin.bookings'))->assertRedirect();
+        $this->asInternal($staff)->get(route('admin.booking-calendar'))->assertRedirect();
+
+        $this->travelBack();
+    }
+
+    public function test_booking_calendar_lists_newest_bookings_first_on_both_staff_and_admin(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-20 10:00:00', 'Asia/Ho_Chi_Minh'));
+        [$older] = $this->bookingWithRoom('301', 'Khách đặt trước', 'confirmed', '2026-11-20');
+
+        $this->travelTo(Carbon::parse('2026-11-20 10:05:00', 'Asia/Ho_Chi_Minh'));
+        [$newer] = $this->bookingWithRoom('302', 'Khách đặt sau mới nhất', 'confirmed', '2026-11-25');
+
+        $staff = $this->internalUser('order-staff@example.test', 'receptionist');
+        $admin = $this->internalUser('order-admin@example.test', 'admin');
+
+        $this->asInternal($staff)
+            ->get(route('staff.booking-calendar'))
+            ->assertOk()
+            ->assertSeeInOrder(['Khách đặt sau mới nhất', 'Khách đặt trước']);
+
+        $this->asInternal($admin)
+            ->get(route('admin.booking-calendar'))
+            ->assertOk()
+            ->assertSeeInOrder(['Khách đặt sau mới nhất', 'Khách đặt trước']);
+
+        $this->assertGreaterThan($older->id, $newer->id);
         $this->travelBack();
     }
 

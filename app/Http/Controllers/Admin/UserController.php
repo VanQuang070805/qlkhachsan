@@ -60,6 +60,7 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
+        $request->merge(['email' => mb_strtolower(trim((string) $request->email))]);
         $roles = Role::where('slug', '<>', 'customer')->get()->keyBy('slug');
         $validated = $request->validate([
             'username' => 'required|string|max:50|unique:users,username',
@@ -74,7 +75,8 @@ class UserController extends Controller
 
         $assignedRole = $roles->get($validated['role']);
         $accessRole = $assignedRole->slug === 'admin' ? 'admin' : 'receptionist';
-        $user = DB::transaction(function () use ($validated, $assignedRole, $accessRole): User {
+        $isVerified = $request->has('verified') ? $request->boolean('verified') : true;
+        $user = DB::transaction(function () use ($validated, $assignedRole, $accessRole, $isVerified): User {
             return User::create([
                 'username' => $validated['username'],
                 'password' => Hash::make($validated['password']),
@@ -83,7 +85,7 @@ class UserController extends Controller
                 'phone' => $validated['phone'] ?? null,
                 'role' => $accessRole,
                 'role_id' => $assignedRole->id,
-                'verified' => 1,
+                'verified' => $isVerified ? 1 : 0,
             ]);
         });
 
@@ -151,24 +153,40 @@ class UserController extends Controller
             'role_id' => $assignedRole->id,
         ];
 
-        if ($user->isAdmin() && $user->verified && $assignedRole->slug !== 'admin'
-            && User::where('role', 'admin')->where('verified', true)->count() <= 1) {
-            return back()->withInput()->with('error', 'Không thể hạ quyền quản trị viên hoạt động cuối cùng.');
-        }
-
-        $credentialsChanged = ! empty($validated['password']) || (int) $user->role_id !== (int) $assignedRole->id;
-        if (! empty($validated['password'])) {
+        $roleChanged = (int) $user->role_id !== (int) $assignedRole->id || $user->role !== $accessRole;
+        $passwordChanged = ! empty($validated['password']);
+        $credentialsChanged = $passwordChanged || $roleChanged;
+        if ($passwordChanged) {
             $data['password'] = Hash::make($validated['password']);
         }
 
-        DB::transaction(function () use ($user, $data, $credentialsChanged): void {
+        $actorId = (int) (session('admin_user_id') ?: session('staff_user_id') ?: session('auth_user_id') ?: auth()->id());
+        if ($actorId > 0 && $actorId === (int) $user->id && $user->isAdmin() && $assignedRole->slug !== 'admin') {
+            return back()->withInput()->with('error', 'Không thể tự hạ quyền tài khoản quản trị đang đăng nhập.');
+        }
+
+        $blockedLastAdmin = false;
+        DB::transaction(function () use ($user, $data, $roleChanged, $assignedRole, &$blockedLastAdmin): void {
+            if ($user->isAdmin() && $user->verified && $assignedRole->slug !== 'admin') {
+                $activeAdmins = User::where('role', 'admin')->where('verified', true)->lockForUpdate()->count();
+                if ($activeAdmins <= 1) {
+                    $blockedLastAdmin = true;
+                    return;
+                }
+            }
             $user->update($data);
-            if ($credentialsChanged) {
+            if ($roleChanged) {
                 DB::table('user_permissions')->where('user_id', $user->id)->delete();
             }
         });
+        if ($blockedLastAdmin) {
+            return back()->withInput()->with('error', 'Không thể hạ quyền quản trị viên hoạt động cuối cùng.');
+        }
         if ($credentialsChanged) {
-            app(\App\Services\SessionRevocationService::class)->revoke($user);
+            $exceptSessionId = ($actorId > 0 && $actorId === (int) $user->id && ! $roleChanged)
+                ? $request->session()->getId()
+                : null;
+            app(\App\Services\SessionRevocationService::class)->revoke($user, $exceptSessionId);
         }
 
         try {
@@ -193,10 +211,6 @@ class UserController extends Controller
             return back()->with('error', 'Không thể xóa tài khoản đang đăng nhập!');
         }
 
-        if ($user->role === 'admin' && $user->verified && User::where('role', 'admin')->where('verified', true)->count() <= 1) {
-            return back()->with('error', 'Không thể xóa quản trị viên hoạt động cuối cùng.');
-        }
-
         $hasActiveBookings = \App\Models\Booking::where('user_id', $user->id)
             ->whereIn('status', ['pending', 'confirmed', 'checked_in'])
             ->exists();
@@ -205,8 +219,22 @@ class UserController extends Controller
             return back()->with('error', 'Không thể xóa tài khoản này vì khách hàng vẫn còn lịch đặt phòng chưa hoàn thành (chờ xác nhận, đã xác nhận, hoặc đang ở)!');
         }
 
+        $blockedLastAdmin = false;
+        DB::transaction(function () use ($user, &$blockedLastAdmin): void {
+            if ($user->role === 'admin' && $user->verified) {
+                $activeAdmins = User::where('role', 'admin')->where('verified', true)->lockForUpdate()->count();
+                if ($activeAdmins <= 1) {
+                    $blockedLastAdmin = true;
+                    return;
+                }
+            }
+            $user->delete();
+        });
+        if ($blockedLastAdmin) {
+            return back()->with('error', 'Không thể xóa quản trị viên hoạt động cuối cùng.');
+        }
+
         app(\App\Services\SessionRevocationService::class)->revoke($user);
-        $user->delete();
 
         return redirect()->route('admin.users.index')
             ->with('success', 'Đã ngừng hoạt động tài khoản và giữ lại lịch sử liên quan.');
@@ -214,18 +242,31 @@ class UserController extends Controller
 
     public function toggleVerified(User $user)
     {
-        if ($user->id === auth()->id()) {
+        $actorId = (int) (session('admin_user_id') ?: session('staff_user_id') ?: session('auth_user_id') ?: auth()->id());
+        if ($actorId > 0 && (int) $user->id === $actorId) {
             return response()->json([
                 'success' => false,
                 'message' => 'Không thể khóa tài khoản đang đăng nhập!',
-            ]);
+            ], 409);
         }
 
-        if ($user->role === 'admin' && $user->verified && User::where('role', 'admin')->where('verified', true)->count() <= 1) {
+        $blockedLastAdmin = false;
+        DB::transaction(function () use ($user, &$blockedLastAdmin): void {
+            $lockedUser = User::lockForUpdate()->findOrFail($user->id);
+            if ($lockedUser->role === 'admin' && $lockedUser->verified) {
+                $activeAdmins = User::where('role', 'admin')->where('verified', true)->lockForUpdate()->count();
+                if ($activeAdmins <= 1) {
+                    $blockedLastAdmin = true;
+                    return;
+                }
+            }
+            $lockedUser->update(['verified' => ! $lockedUser->verified]);
+        });
+        if ($blockedLastAdmin) {
             return response()->json(['success' => false, 'message' => 'Không thể khóa quản trị viên hoạt động cuối cùng.'], 409);
         }
 
-        $user->update(['verified' => ! $user->verified]);
+        $user->refresh();
         if (! $user->verified) {
             app(\App\Services\SessionRevocationService::class)->revoke($user);
         }

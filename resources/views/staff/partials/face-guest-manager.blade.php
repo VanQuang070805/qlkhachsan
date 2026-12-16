@@ -1,20 +1,29 @@
+@php
+    $facePrefix = (
+        request()->is('admin*')
+        || in_array((int) request()->getPort(), [18082, 10802], true)
+        || strtolower((string) (request()->header('X-Portal-Context') ?: config('services.portal.context', ''))) === 'admin'
+        || str_contains(strtolower(request()->getHost()), 'admin')
+    ) ? 'admin' : 'staff';
+@endphp
 <div id="face-guest-manager"
-     data-profiles-url="{{ route('staff.face-id.profiles.index') }}"
-     data-update-url="{{ route('staff.face-id.profiles.update', ['profile' => '__PROFILE__']) }}"
-     data-delete-url="{{ route('staff.face-id.profiles.delete', ['profile' => '__PROFILE__']) }}"
-     data-create-session-url="{{ route('staff.face-id.sessions.create') }}"
-     data-sample-url="{{ route('staff.face-id.samples.store', ['sessionId' => '__SESSION__']) }}"
-     data-cancel-url="{{ route('staff.face-id.sessions.cancel', ['sessionId' => '__SESSION__']) }}">
-    <div class="modal fade" id="faceGuestModal" tabindex="-1" aria-labelledby="faceGuestModalLabel" aria-hidden="true" data-bs-backdrop="static">
+     data-profiles-url="{{ route($facePrefix.'.face-id.profiles.index') }}"
+     data-update-url="{{ route($facePrefix.'.face-id.profiles.update', ['profile' => '__PROFILE__']) }}"
+     data-delete-url="{{ route($facePrefix.'.face-id.profiles.delete', ['profile' => '__PROFILE__']) }}"
+     data-create-session-url="{{ route($facePrefix.'.face-id.sessions.create') }}"
+     data-sample-url="{{ route($facePrefix.'.face-id.samples.store', ['sessionId' => '__SESSION__']) }}"
+     data-cancel-url="{{ route($facePrefix.'.face-id.sessions.cancel', ['sessionId' => '__SESSION__']) }}">
+    <div class="modal fade" id="faceGuestModal" tabindex="-1" aria-labelledby="faceGuestModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
-                <div class="modal-header border-bottom py-3 px-4">
-                    <button class="face-window-close" type="button" data-bs-dismiss="modal" aria-label="Đóng"><span>×</span></button>
-                    <div class="flex-grow-1 text-center">
-                        <h2 class="modal-title h6 fw-bold mb-0" id="faceGuestModalLabel">Đăng ký Face ID khách</h2>
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden; background: #ffffff;">
+                <div class="modal-header border-bottom py-3 px-4 d-flex align-items-center justify-content-between gap-3" style="background: #ffffff;">
+                    <div class="text-start">
+                        <h2 class="modal-title h6 fw-bold mb-0" id="faceGuestModalLabel" style="color: #0f172a;">Đăng ký Face ID khách</h2>
                         <div class="small text-secondary" id="face-room-label">Chọn phòng đang lưu trú</div>
                     </div>
-                    <span style="width:14px" aria-hidden="true"></span>
+                    <button type="button" class="face-modal-close-btn" data-bs-dismiss="modal" data-face-modal-close aria-label="Đóng cửa sổ Face ID" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; font-size: 1.35rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer;">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
                 </div>
                 <div class="modal-body p-4">
                     <div class="face-guest-layout">
@@ -79,6 +88,9 @@
                             </div>
                         </section>
                     </div>
+                </div>
+                <div class="modal-footer border-top py-3 px-4 d-flex justify-content-end" style="background: #f8fafc;">
+                    <button type="button" class="btn btn-light border px-4 fw-semibold" data-bs-dismiss="modal" data-face-modal-close style="border-radius: 10px; min-height: 40px;">Đóng</button>
                 </div>
             </div>
         </div>

@@ -15,9 +15,9 @@
 
 <form class="report-filter-bar mb-3" method="GET" action="{{ route('admin.users.index') }}">
     <div class="report-filter-inputs">
-        <label class="report-filter-field position-relative" style="min-width: 240px; flex: 1;">
+        <label class="report-filter-field report-filter-field--search position-relative">
             <i class="bi bi-search position-absolute text-muted" style="left: 12px; top: 50%; transform: translateY(-50%); font-size: 0.8rem; pointer-events: none;"></i>
-            <input name="search" value="{{ request('search') }}" class="report-input-pill w-100 ps-4" placeholder="Tìm tên, email hoặc tài khoản…" style="padding-left: 32px !important;">
+            <input name="search" value="{{ request('search') }}" class="report-input-pill report-search-input ps-4" placeholder="Tìm tên, email hoặc tài khoản…" style="padding-left: 32px !important;">
         </label>
         <label class="report-filter-field">
             <span>Vai trò</span>
@@ -196,24 +196,24 @@
 
 {{-- POPUP THÊM TÀI KHOẢN MỚI (MACOS CUPERTINO MODAL) --}}
 <div class="modal fade" id="createUserModal" tabindex="-1" aria-labelledby="createUserModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content" style="border-radius: 20px; border: 1px solid rgba(0,0,0,0.08); box-shadow: 0 25px 60px rgba(0,0,0,0.18); overflow: hidden; background: #ffffff;">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content" style="border-radius: 20px; border: 1px solid rgba(0,0,0,0.08); box-shadow: 0 25px 60px rgba(0,0,0,0.18); overflow: hidden; background: #ffffff; display: flex; flex-direction: column; max-height: calc(100svh - 32px);">
             {{-- macOS Window Header --}}
-            <div class="modal-header d-flex align-items-center justify-content-between px-4 py-3" style="background: #f8fafc; border-bottom: 1px solid rgba(0,0,0,0.06);">
-                <div class="window-controls d-flex align-items-center gap-1.5" style="pointer-events: none; margin: 0; padding: 0;" aria-hidden="true">
+            <div class="modal-header d-flex align-items-center justify-content-between px-4 py-3" style="background: #f8fafc; border-bottom: 1px solid rgba(0,0,0,0.06); flex: 0 0 auto;">
+                <div class="window-controls d-flex align-items-center gap-1" style="pointer-events: none; margin: 0; padding: 0;" aria-hidden="true">
                     <span class="ctrl-dot ctrl-red"></span>
                     <span class="ctrl-dot ctrl-yellow"></span>
                     <span class="ctrl-dot ctrl-green"></span>
                 </div>
-                <h5 class="modal-title fw-bold text-dark m-0 fs-6 text-center flex-grow-1" id="createUserModalLabel" style="color: #0f172a; letter-spacing: -0.01em;">
+                <h5 class="modal-title fw-bold text-dark m-0 fs-6 text-start flex-grow-1" id="createUserModalLabel" style="color: #0f172a; letter-spacing: -0.01em;">
                     Thêm tài khoản hệ thống mới
                 </h5>
                 <button type="button" class="btn-close m-0" data-bs-dismiss="modal" aria-label="Đóng" style="font-size: 0.75rem;"></button>
             </div>
 
-            <form action="{{ route('admin.users.store') }}" method="POST" novalidate id="formCreateUser">
+            <form action="{{ route('admin.users.store') }}" method="POST" novalidate id="formCreateUser" style="display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden;">
                 @csrf
-                <div class="modal-body p-4" style="background: #ffffff;">
+                <div class="modal-body p-4" style="background: #ffffff; flex: 1 1 auto; min-height: 0; overflow-y: auto;">
                     {{-- Subtitle / description --}}
                     <div class="mb-3.5 pb-2 border-bottom" style="border-color: rgba(0,0,0,0.05) !important;">
                         <p class="text-muted small mb-0" style="color: #64748b; font-size: 0.84rem;">
@@ -329,6 +329,7 @@
 
                         <div class="col-12 col-md-6 d-flex align-items-center">
                             <div class="form-check form-switch pt-md-3">
+                                <input type="hidden" name="verified" value="0">
                                 <input class="form-check-input" type="checkbox" name="verified" id="modalVerified" value="1" {{ old('verified', 1) ? 'checked' : '' }} style="cursor: pointer; width: 38px; height: 20px;">
                                 <label class="form-check-label fw-semibold text-dark ms-2" for="modalVerified" style="font-size: 0.84rem; cursor: pointer; color: #1e293b;">
                                     Kích hoạt tài khoản ngay
@@ -385,7 +386,8 @@ async function toggleUserVerified(userId, triggerBtn) {
     if (triggerBtn.disabled) return;
     triggerBtn.disabled = true;
     try {
-        const res = await fetch('/admin/users/' + userId + '/toggle-verified', {
+        const toggleUrl = @json(route('admin.users.toggle-verified', ['user' => '__ID__'])).replace('__ID__', encodeURIComponent(userId));
+        const res = await fetch(toggleUrl, {
             method: 'PATCH',
             headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
         });
@@ -425,7 +427,7 @@ function toggleModalPwd(id, btn) {
     }
 }
 
-@if($errors->has('fullname') || $errors->has('username') || $errors->has('email') || $errors->has('password') || $errors->has('role'))
+@if($errors->has('fullname') || $errors->has('username') || $errors->has('email') || $errors->has('phone') || $errors->has('password') || $errors->has('role'))
     const createModal = new bootstrap.Modal(document.getElementById('createUserModal'));
     createModal.show();
 @endif

@@ -8,7 +8,7 @@
    IMPORT FONTS
    Sender font styles
 ══════════════════════════════════════════ */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&display=swap');
 
 /* ══════════════════════════════════════════
    CSS VARIABLES
@@ -57,17 +57,17 @@
 }
 
 .hero-label {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .75rem;
     font-weight: 600;
     letter-spacing: .2em;
     text-transform: uppercase;
-    color: var(--gold);
+    color: #e0f0ff;
     margin-bottom: 12px;
 }
 
 .hero-title {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: clamp(2.2rem, 5vw, 3.6rem);
     font-weight: 300;
     color: #fff;
@@ -81,7 +81,7 @@
 }
 
 .hero-sub {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .95rem;
     color: rgba(255,255,255,.9);
 }
@@ -101,7 +101,7 @@
 }
 
 .search-field-label {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .7rem;
     font-weight: 600;
     letter-spacing: .12em;
@@ -119,7 +119,7 @@
     border: 1.5px solid var(--border);
     border-radius: 10px;
     padding: 10px 14px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .95rem;
     color: var(--ink);
     background: var(--cream);
@@ -140,7 +140,7 @@
 }
 
 .date-error {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .78rem;
     color: var(--danger);
     margin-top: 4px;
@@ -156,7 +156,7 @@
     border: none;
     border-radius: 10px;
     padding: 11px 28px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-weight: 600;
     font-size: .95rem;
     letter-spacing: .04em;
@@ -193,7 +193,7 @@
 }
 
 .results-title {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: 1.5rem;
     font-weight: 600;
     color: var(--ink);
@@ -202,7 +202,7 @@
 .badge-available {
     background: linear-gradient(135deg, var(--gold-dark), var(--gold));
     color: #fff;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .8rem;
     font-weight: 600;
     padding: 5px 14px;
@@ -211,7 +211,7 @@
 }
 
 .results-meta {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .85rem;
     color: var(--muted);
 }
@@ -233,7 +233,7 @@
     background: var(--ink);
     color: #fff;
     padding: 14px 20px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .8rem;
     font-weight: 600;
     letter-spacing: .14em;
@@ -248,7 +248,7 @@
 .filter-body { padding: 20px; }
 
 .filter-section-label {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .7rem;
     font-weight: 700;
     letter-spacing: .14em;
@@ -282,11 +282,21 @@
     -webkit-appearance: none;
     appearance: none;
     background: transparent;
-    pointer-events: auto;
+    pointer-events: none;
 }
 
 .price-range-wrap input[type=range]::-webkit-slider-thumb {
     -webkit-appearance: none;
+    pointer-events: auto;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    border: 3px solid #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,.2);
+    cursor: grab;
+}
+.price-range-wrap input[type=range]::-moz-range-thumb {
+    pointer-events: auto;
     width: 18px; height: 18px;
     border-radius: 50%;
     background: var(--gold);
@@ -301,7 +311,7 @@
     border: 1.5px solid var(--border);
     border-radius: 8px;
     padding: 6px 10px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .82rem;
     color: var(--ink);
     background: var(--cream);
@@ -315,7 +325,7 @@
     gap: 8px;
     padding: 5px 0;
     cursor: pointer;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .85rem;
     color: var(--ink-soft);
     border-radius: 6px;
@@ -337,7 +347,7 @@
     border: 1.5px solid var(--border);
     border-radius: 8px;
     padding: 8px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .82rem;
     color: var(--muted);
     cursor: pointer;
@@ -418,7 +428,7 @@
 }
 
 .room-type-name {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: 1.35rem;
     font-weight: 700;
     color: var(--ink);
@@ -426,7 +436,7 @@
 }
 
 .room-price {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: 1.2rem;
     font-weight: 700;
     color: var(--gold-dark);
@@ -439,7 +449,7 @@
 }
 
 .room-meta {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .83rem;
     color: var(--muted);
     display: flex;
@@ -449,7 +459,7 @@
 }
 
 .room-desc {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .84rem;
     color: var(--muted);
     line-height: 1.5;
@@ -461,7 +471,7 @@
     background: var(--cream);
     border: 1px solid var(--border);
     color: var(--ink-soft);
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .75rem;
     padding: 3px 10px;
     border-radius: 99px;
@@ -471,7 +481,7 @@
 .badge-rooms {
     background: rgba(42,122,79,.12);
     color: var(--success);
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .75rem;
     font-weight: 600;
     padding: 4px 12px;
@@ -502,7 +512,7 @@
 .room-card.open .room-body { display: block; }
 
 .room-body-hint {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .82rem;
     color: var(--muted);
     padding: 14px 0 10px;
@@ -522,7 +532,7 @@
     min-width: 88px;
     cursor: pointer;
     transition: all .2s;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     text-align: center;
     user-select: none;
     appearance: none;
@@ -563,7 +573,7 @@
 .quick-book-row { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--border); }
 
 .quick-book-hint {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .78rem;
     color: var(--muted);
     margin-bottom: 10px;
@@ -578,7 +588,7 @@
     color: var(--gold-dark);
     border-radius: 8px;
     padding: 5px 12px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .8rem;
     font-weight: 600;
     cursor: pointer;
@@ -607,7 +617,7 @@
     color: var(--ink);
     border-radius: 8px;
     padding: 5px 14px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .78rem;
     font-weight: 600;
     letter-spacing: .03em;
@@ -664,7 +674,7 @@
 }
 
 .cart-info {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     color: rgba(255,255,255,.85);
     font-size: .9rem;
 }
@@ -690,7 +700,7 @@
     color: #ff6b6b !important;
 }
 .cart-total {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: 1.2rem;
     font-weight: 700;
     color: var(--gold-light);
@@ -706,7 +716,7 @@
     color: rgba(255,255,255,.7);
     border-radius: 8px;
     padding: 7px 14px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .82rem;
     cursor: pointer;
     transition: background .15s;
@@ -719,7 +729,7 @@
     color: #fff;
     border-radius: 8px;
     padding: 8px 20px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .88rem;
     font-weight: 700;
     cursor: pointer;
@@ -749,14 +759,14 @@
 }
 
 .empty-state h5 {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: 1.5rem;
     color: var(--ink);
     margin-bottom: 8px;
 }
 
 .empty-state p {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: .9rem;
     color: var(--muted);
 }
@@ -768,7 +778,7 @@
     border: none;
     border-radius: 16px;
     overflow: hidden;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .modal-luxury .modal-header {
@@ -779,7 +789,7 @@
 }
 
 .modal-luxury .modal-title {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: 1.3rem;
     font-weight: 700;
 }
@@ -813,14 +823,14 @@ body { background: var(--cream) !important; }
      SEARCH FORM CARD (floating)
 ══════════════════════════════════════════ -->
 <div class="search-card">
-    <div class="macos-card-bar" style="margin: -24px -28px 20px -28px; border-radius: 18px 18px 0 0;">
+    <div class="macos-card-bar" style="margin: -28px -32px 20px -32px; border-radius: 18px 18px 0 0;">
         <div class="window-controls">
             <span class="ctrl-dot ctrl-red"></span>
             <span class="ctrl-dot ctrl-yellow"></span>
             <span class="ctrl-dot ctrl-green"></span>
         </div>
         <span class="macos-card-title">Tìm kiếm phòng trống tại Rosaliza Hotel</span>
-        <span style="font-size: 11px; color: #64748b;">macOS Finder Mode</span>
+        <span></span>
     </div>
     <form method="GET" action="{{ route('rooms.search') }}" id="searchForm" novalidate>
         <div class="row g-3 align-items-end">
@@ -892,7 +902,7 @@ body { background: var(--cream) !important; }
     </span>
 </div>
 
-<?php if (empty($roomTypes)): ?>
+<?php if (empty($roomTypes) || ($roomTypes instanceof \Illuminate\Support\Collection && $roomTypes->isEmpty())): ?>
 <div class="empty-state">
     <i class="bi bi-calendar-x"></i>
     <h5>Không có phòng trống</h5>
@@ -922,8 +932,8 @@ body { background: var(--cream) !important; }
                 if ($filterMin === $filterMax) $filterMax = $filterMin + 1000;
                 ?>
                 <div class="d-flex justify-content-between mb-1">
-                    <small style="font-family:'Inter';font-size:.75rem;color:var(--muted)" id="priceMinLabel"><?= number_format($filterMin, 0, ',', '.') ?></small>
-                    <small style="font-family:'Inter';font-size:.75rem;color:var(--muted)" id="priceMaxLabel"><?= number_format($filterMax, 0, ',', '.') ?></small>
+                    <small style="font-family:'Be Vietnam Pro',sans-serif;font-size:.75rem;color:var(--muted)" id="priceMinLabel"><?= number_format($filterMin, 0, ',', '.') ?></small>
+                    <small style="font-family:'Be Vietnam Pro',sans-serif;font-size:.75rem;color:var(--muted)" id="priceMaxLabel"><?= number_format($filterMax, 0, ',', '.') ?></small>
                 </div>
                 <div class="price-range-track">
                     <div class="price-range-fill" id="rangeFill"></div>
@@ -941,7 +951,7 @@ body { background: var(--cream) !important; }
                 <div class="price-inputs">
                     <input type="number" id="priceInputMin" class="price-input"
                            value="<?= $filterMin ?>" min="<?= $filterMin ?>" max="<?= $filterMax ?>" step="1000">
-                    <span style="color:var(--muted);font-size:.9rem">Chưa chọn</span>
+                    <span style="color:var(--muted);font-size:.9rem">-</span>
                     <input type="number" id="priceInputMax" class="price-input"
                            value="<?= $filterMax ?>" min="<?= $filterMin ?>" max="<?= $filterMax ?>" step="1000">
                 </div>
@@ -984,7 +994,7 @@ body { background: var(--cream) !important; }
                         </h5>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                     </div>
-                    <div class="modal-body" style="font-family:'Inter';padding:20px 24px">
+                    <div class="modal-body" style="font-family:'Be Vietnam Pro',sans-serif;padding:20px 24px">
                         <p id="capacityWarningMsg" class="mb-2"></p>
                         <p class="text-muted small mb-0">Hãy chọn thêm phòng bằng tính năng <strong>Giỏ phòng</strong> bên dưới để đủ sức chứa.</p>
                     </div>
@@ -1126,8 +1136,11 @@ body { background: var(--cream) !important; }
                     <div style="display:flex;flex-wrap:wrap;gap:10px">
                         <?php 
                         $displayRooms = $type['all_rooms'] ?? $type['available_rooms'] ?? [];
+                        $isFutureCheckIn = $checkIn > now('Asia/Ho_Chi_Minh')->toDateString();
                         foreach ($displayRooms as $room): 
-                            $isTaken = ($room['is_booked'] ?? false) || ($room['status'] ?? 'available') !== 'available';
+                            $roomStatus = $room['status'] ?? 'available';
+                            $statusBlocked = $isFutureCheckIn ? ($roomStatus === 'maintenance') : ($roomStatus !== 'available');
+                            $isTaken = ($room['is_booked'] ?? false) || $statusBlocked;
                         ?>
                         <button type="button" class="room-chip room-chip-btn <?= $isTaken ? 'taken' : '' ?>"
                             id="chip-<?= $room['id'] ?>"
@@ -1139,7 +1152,7 @@ body { background: var(--cream) !important; }
                             data-max-adults="<?= (int)$type['max_adults'] ?>"
                             data-max-children="<?= (int)$type['max_children'] ?>"
                             data-room-type-name="<?= htmlspecialchars($type['type_name']) ?>"
-                            aria-pressed="false" <?= $isTaken ? 'disabled aria-disabled="true"' : 'onclick="toggleRoom(this)"' ?>>
+                            aria-pressed="false" onclick="toggleRoom(this)" <?= $isTaken ? 'disabled aria-disabled="true"' : '' ?>>
                             <span class="chip-num">P.<?= htmlspecialchars($room['room_number']) ?></span>
                             <span class="chip-floor">Tầng <?= $room['floor'] ?></span>
                         </button>
@@ -1150,8 +1163,9 @@ body { background: var(--cream) !important; }
                         <div class="quick-book-hint"><i class="bi bi-lightning-charge me-1" style="color:var(--gold)"></i>Đặt nhanh 1 phòng:</div>
                         <div style="display:flex;flex-wrap:wrap;gap:8px">
                             <?php foreach ($displayRooms as $room): 
-                                $isTaken = $room['is_booked'] ?? false;
-                                $isTaken = $isTaken || ($room['status'] ?? 'available') !== 'available';
+                                $roomStatus = $room['status'] ?? 'available';
+                                $statusBlocked = $isFutureCheckIn ? ($roomStatus === 'maintenance') : ($roomStatus !== 'available');
+                                $isTaken = ($room['is_booked'] ?? false) || $statusBlocked;
                             ?>
                             <button type="button" class="btn-quick <?= $isTaken ? 'taken' : '' ?>"
                                     data-href="{{ route('booking.create') }}?room_id={{ $room['id'] }}&check_in={{ urlencode($checkIn) }}&check_out={{ urlencode($checkOut) }}&adults={{ $adults }}&children={{ $children }}"
@@ -1161,7 +1175,7 @@ body { background: var(--cream) !important; }
                                     data-room-label="Phòng <?= htmlspecialchars($room['room_number']) ?>"
                                     data-room-type-name="<?= htmlspecialchars($type['type_name']) ?>"
                                     data-room-id="<?= $room['id'] ?>"
-                                    <?= $isTaken ? 'disabled aria-disabled="true"' : 'onclick="quickBook(this)"' ?>>
+                                    onclick="quickBook(this)" <?= $isTaken ? 'disabled aria-disabled="true"' : '' ?>>
                                 <i class="bi <?= $isTaken ? 'bi-x-circle' : 'bi-calendar-check' ?>"></i>
                                 P.<?= htmlspecialchars($room['room_number']) ?>
                             </button>
@@ -1176,7 +1190,7 @@ body { background: var(--cream) !important; }
                 <i class="bi bi-funnel"></i>
                 <h5>Không khớp bộ lọc</h5>
                 <p>Thử điều chỉnh khoảng giá hoặc bỏ bớt tiện nghi.</p>
-                <button type="button" onclick="resetFilters()" style="background:var(--ink);color:#fff;border:none;border-radius:8px;padding:8px 20px;font-family:'Inter';cursor:pointer;font-size:.85rem">Xoá bộ lọc</button>
+                <button type="button" onclick="resetFilters()" style="background:var(--ink);color:#fff;border:none;border-radius:8px;padding:8px 20px;font-family:'Be Vietnam Pro',sans-serif;cursor:pointer;font-size:.85rem">Xoá bộ lọc</button>
             </div>
 
         </form>
@@ -1410,6 +1424,7 @@ async function refreshRoomAvailability(card) {
             } else if (control.classList.contains('btn-quick')) {
                 control.disabled = !isAvailable;
                 control.setAttribute('aria-disabled', String(!isAvailable));
+                control.classList.toggle('taken', !isAvailable);
                 const icon = control.querySelector('i');
                 if (icon) icon.className = `bi ${isAvailable ? 'bi-calendar-check' : 'bi-x-circle'}`;
             }
@@ -1472,6 +1487,12 @@ document.getElementById('multiBookingForm')?.addEventListener('submit', function
     const totalMaxChildren = ids.reduce((a, id) => a + selected[id].maxChildren, 0);
     const totalMaxGuests = ids.reduce((a, id) => a + selected[id].maxGuests, 0);
 
+    if (totalMaxAdults < neededAdults || totalMaxChildren < neededChildren || totalMaxGuests < neededGuests) {
+        e.preventDefault();
+        alert(`Các phòng đã chọn chỉ chứa tối đa ${totalMaxAdults} người lớn, ${totalMaxChildren} trẻ em (tổng ${totalMaxGuests} khách). Vui lòng chọn thêm phòng phù hợp.`);
+        return;
+    }
+
     if (totalMaxAdults > neededAdults || totalMaxChildren > neededChildren || totalMaxGuests > neededGuests) {
        const counts = {};
         ids.forEach(id => {
@@ -1502,12 +1523,18 @@ document.getElementById('multiBookingForm')?.addEventListener('submit', function
 // 4. ĐẶT NHANH 1 PHÒNG
 // ════════════════════════════════════════════════
 function quickBook(btn) {
+    if (btn.disabled) return;
     const maxAdults = parseInt(btn.dataset.maxAdults || 0);
     const maxChildren = parseInt(btn.dataset.maxChildren || 0);
     const maxGuests = parseInt(btn.dataset.maxGuests || 0);
     const typeName = btn.dataset.roomTypeName || 'phòng';
     const href      = btn.dataset.href;
-    
+
+    if (maxAdults < neededAdults || maxChildren < neededChildren || maxGuests < neededGuests) {
+        alert(`Phòng này chỉ chứa tối đa ${maxAdults} người lớn, ${maxChildren} trẻ em (tổng ${maxGuests} khách). Vui lòng chọn nhiều phòng bên trên.`);
+        return;
+    }
+
     if (maxAdults > neededAdults || maxChildren > neededChildren || maxGuests > neededGuests) {
         if (!confirm(`Bạn đang đặt 1 ${typeName.toLowerCase()}. Bạn có chắc chắn muốn đặt phòng này không?`)) {            return;
         }

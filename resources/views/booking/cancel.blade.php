@@ -59,7 +59,11 @@
                         <div>
                             <strong style="display: block; font-size: 13.5px; color: #166534; font-weight: 700;">Đủ điều kiện hoàn tiền</strong>
                             <p style="margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: #15803d;">
-                                Bạn còn <strong>{{ $daysLeft }} ngày</strong> trong thời hạn hủy miễn phí (trước {{ $deadlineDays }} ngày nhận phòng).
+                                @if($daysLeft > 0)
+                                    Bạn còn <strong>{{ $daysLeft }} ngày</strong> trong thời hạn hủy miễn phí (trước {{ $deadlineDays }} ngày nhận phòng).
+                                @else
+                                    Hôm nay là hạn cuối trong thời hạn hủy miễn phí (trước {{ $deadlineDays }} ngày nhận phòng).
+                                @endif
                                 Số tiền đã thu đủ điều kiện hoàn là <strong>{{ number_format($refundAmount, 0, ',', '.') }} đ</strong>. Lễ tân sẽ xác nhận sau khi thực hiện hoàn tiền qua cổng thanh toán.
                             </p>
                         </div>
@@ -72,9 +76,9 @@
                         <div>
                             <strong style="display: block; font-size: 13.5px; color: #854d0e; font-weight: 700;">Không đủ điều kiện hoàn tiền</strong>
                             <p style="margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: #a16207;">
-                                Đã quá thời hạn hủy miễn phí (trước {{ $deadlineDays }} ngày nhận phòng). Hủy lúc này sẽ không được hoàn tiền theo chính sách khách sạn.
+                                {{ $booking->explainNonRefundReason() }}
                                 @if($isWeekendOrHoliday)
-                                    <br><em>* Lưu ý: Ngày nhận phòng là cuối tuần hoặc ngày lễ, chính sách hủy không hoàn cọc được áp dụng.</em>
+                                    <br><em>* Lưu ý: Ngày nhận phòng thuộc cuối tuần hoặc ngày lễ áp dụng mốc hủy miễn phí trước tối thiểu 5 ngày (ngày thường trước 3 ngày).</em>
                                 @endif
                             </p>
                         </div>
@@ -84,6 +88,82 @@
                 {{-- Form hủy đặt phòng --}}
                 <form action="{{ route('booking.cancel', $booking->id) }}" method="POST" id="cancelForm">
                     @csrf
+
+                    @if($isEligible)
+                        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 18px; padding: 18px 20px; margin-bottom: 20px;">
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <i class="bi bi-bank2 text-primary" style="font-size: 16px;" aria-hidden="true"></i>
+                                <strong style="font-size: 13.5px; color: #0f172a;">Thông tin tài khoản nhận hoàn tiền</strong>
+                            </div>
+                            <p style="margin: 0 0 14px; font-size: 12.5px; color: #475569; line-height: 1.5;">
+                                Vui lòng cung cấp chính xác tài khoản ngân hàng để nhân viên đối soát và giải ngân khoản hoàn <strong>{{ number_format($refundAmount, 0, ',', '.') }} đ</strong>.
+                            </p>
+
+                            <div class="row g-3">
+                                <div class="col-12 col-md-6">
+                                    <label for="refundBankName" class="form-label fw-bold text-slate-800 mb-1" style="font-size: 12.5px;">
+                                        Ngân hàng thụ hưởng <span class="text-danger">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        id="refundBankName"
+                                        name="refund_bank_name"
+                                        value="{{ old('refund_bank_name', $booking->refund_bank_name) }}"
+                                        class="form-control @error('refund_bank_name') is-invalid @enderror"
+                                        placeholder="VD: Vietcombank, MB Bank, Techcombank..."
+                                        maxlength="120"
+                                        required
+                                        style="border-radius: 12px; border: 1px solid #cbd5e1; padding: 10px 14px; font-size: 13.5px; background: #ffffff;"
+                                    >
+                                    @error('refund_bank_name')
+                                        <div class="invalid-feedback mt-1">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                <div class="col-12 col-md-6">
+                                    <label for="refundAccountNumber" class="form-label fw-bold text-slate-800 mb-1" style="font-size: 12.5px;">
+                                        Số tài khoản <span class="text-danger">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        id="refundAccountNumber"
+                                        name="refund_account_number"
+                                        value="{{ old('refund_account_number', $booking->refund_account_number) }}"
+                                        class="form-control @error('refund_account_number') is-invalid @enderror"
+                                        placeholder="Nhập số tài khoản nhận tiền"
+                                        maxlength="40"
+                                        pattern="[0-9A-Za-z\s\-]{5,40}"
+                                        required
+                                        style="border-radius: 12px; border: 1px solid #cbd5e1; padding: 10px 14px; font-size: 13.5px; font-variant-numeric: tabular-nums; background: #ffffff;"
+                                    >
+                                    @error('refund_account_number')
+                                        <div class="invalid-feedback mt-1">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                <div class="col-12">
+                                    <label for="refundAccountHolder" class="form-label fw-bold text-slate-800 mb-1" style="font-size: 12.5px;">
+                                        Chủ tài khoản <span class="text-danger">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        id="refundAccountHolder"
+                                        name="refund_account_holder"
+                                        value="{{ old('refund_account_holder', $booking->refund_account_holder ?: $booking->customer_name) }}"
+                                        class="form-control @error('refund_account_holder') is-invalid @enderror"
+                                        placeholder="VD: NGUYEN VAN A"
+                                        maxlength="150"
+                                        required
+                                        style="border-radius: 12px; border: 1px solid #cbd5e1; padding: 10px 14px; font-size: 13.5px; text-transform: uppercase; background: #ffffff;"
+                                    >
+                                    @error('refund_account_holder')
+                                        <div class="invalid-feedback mt-1">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
                     <div class="mb-4">
                         <label for="cancelReason" class="form-label fw-bold text-slate-800" style="font-size: 13px;">
                             Lý do hủy đặt phòng <span class="text-muted fw-normal">(không bắt buộc)</span>
@@ -114,7 +194,8 @@
 
 {{-- Custom Confirmation Modal --}}
 <div class="cancel-modal-backdrop" id="cancelModal" aria-hidden="true" role="dialog" aria-labelledby="cancelModalTitle" aria-modal="true">
-    <div class="cancel-modal-card">
+    <div class="cancel-modal-card" style="position: relative; max-height: calc(100dvh - 32px); overflow-y: auto;">
+        <button type="button" aria-label="Đóng hộp thoại" onclick="document.getElementById('cancelModalKeep')?.click()" style="position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border-radius: 9px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 1.2rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">&times;</button>
         <div class="cancel-modal-icon">
             <i class="bi bi-exclamation-triangle"></i>
         </div>
@@ -158,7 +239,7 @@
 }
 .cancel-modal-title { margin: 0 0 8px; font-size: 18px; font-weight: 700; color: #0f172a; }
 .cancel-modal-message { margin: 0 0 24px; font-size: 13.5px; line-height: 1.55; color: #64748b; }
-.cancel-modal-actions { display: flex; gap: 12px; justify-content: center; }
+.cancel-modal-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .cancel-modal-btn {
     padding: 10px 22px; border-radius: 999px;
     font-size: 13px; font-weight: 600;

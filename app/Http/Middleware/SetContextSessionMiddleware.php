@@ -23,7 +23,12 @@ class SetContextSessionMiddleware
             18084 => 'internal',
             10804 => 'internal',
         ];
+        $host = strtolower((string) $request->getHost());
+        $hostContext = str_contains($host, 'admin')
+            ? 'admin'
+            : (str_contains($host, 'staff') ? 'staff' : null);
         $portalContext = $portMap[(int) $request->getPort()]
+            ?? $hostContext
             ?? strtolower(trim((string) ($request->header('X-Portal-Context') ?: config('services.portal.context', 'all'))));
         $isStaffPath = $request->is('staff*')
             || $request->is('admin*')
@@ -33,7 +38,10 @@ class SetContextSessionMiddleware
             || $request->is('api/v1/admin*');
 
         if ($isStaffPath) {
-            $staffId = session('staff_user_id') ?: session('admin_user_id') ?: Auth::guard('staff')->id() ?: Auth::guard('admin')->id();
+            $isAdminRoute = $request->is('admin*') || $request->is('api/v1/admin*') || $portalContext === 'admin';
+            $staffId = $isAdminRoute
+                ? (session('admin_user_id') ?: session('staff_user_id') ?: Auth::guard('admin')->id() ?: Auth::guard('staff')->id())
+                : (session('staff_user_id') ?: session('admin_user_id') ?: Auth::guard('staff')->id() ?: Auth::guard('admin')->id());
             $u = $staffId ? User::find($staffId) : null;
 
             if ($u && in_array($u->role, ['admin', 'receptionist'], true) && $u->verified) {
@@ -138,6 +146,10 @@ class SetContextSessionMiddleware
                 || $request->is('internalauth*');
 
             if (! $allowed) {
+                if ($redirect = $this->redirectCustomerWebRoute($request)) {
+                    return $redirect;
+                }
+
                 return $this->denyPortalMismatch($request, 'Route không thuộc cổng Nhân viên (staff portal).');
             }
         } elseif ($portalContext === 'admin') {
@@ -148,12 +160,24 @@ class SetContextSessionMiddleware
                     : redirect()->route('admin.login');
             }
 
+            if ($request->isMethod('GET') && ($request->is('staff') || $request->is('staff/*'))) {
+                if ($request->is('staff/login')) {
+                    return redirect()->route('admin.login');
+                }
+                $adminUri = preg_replace('#^/staff(?=/|$)#', '/admin', $request->getRequestUri());
+                return redirect($adminUri ?: route('admin.dashboard'));
+            }
+
             $allowed = $request->is('admin*')
                 || $request->is('staff*')
                 || $request->is('api/v1/admin*')
                 || $request->is('api/v1/staff*');
 
             if (! $allowed) {
+                if ($redirect = $this->redirectCustomerWebRoute($request)) {
+                    return $redirect;
+                }
+
                 return $this->denyPortalMismatch($request, 'Route không thuộc cổng Quản trị (admin portal).');
             }
         } elseif ($portalContext === 'customer') {
@@ -179,6 +203,30 @@ class SetContextSessionMiddleware
         }
 
         return null;
+    }
+
+    private function redirectCustomerWebRoute(Request $request)
+    {
+        if (! $request->isMethod('GET') || $request->expectsJson() || $request->is('api/*') || $request->is('internal/*')) {
+            return null;
+        }
+
+        $isCustomerPage = $request->is('reviews*')
+            || $request->is('my-bookings*')
+            || $request->is('booking*')
+            || $request->is('payment*')
+            || $request->is('rooms*');
+
+        if (! $isCustomerPage) {
+            return null;
+        }
+
+        $customerBase = rtrim(trim((string) config('services.portal.customer_url', '')), '/');
+        if ($customerBase === '' || rtrim($request->getSchemeAndHttpHost(), '/') === $customerBase) {
+            return null;
+        }
+
+        return redirect()->away($customerBase . $request->getRequestUri());
     }
 
     private function denyPortalMismatch(Request $request, string $message)

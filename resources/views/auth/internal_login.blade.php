@@ -10,6 +10,13 @@
 @endphp
 
 @section('content')
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,opsz,wght@0,6..12,400;0,6..12,600;0,6..12,700;0,6..12,800;1,6..12,400;1,6..12,700&display=swap" rel="stylesheet">
+<style>
+    .sana-auth-card,
+    .sana-auth-card :is(h1, h2, p, label, input, button, span:not(.bi):not([class*="fa-"]), a) {
+        font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    }
+</style>
 <div class="sana-auth-card">
     <header class="sana-heading auth-intro">
         <h1 class="sana-heading__title">{{ $headingTitle }}</h1>

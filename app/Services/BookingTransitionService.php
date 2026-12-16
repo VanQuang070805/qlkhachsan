@@ -15,13 +15,17 @@ class BookingTransitionService
         return DB::transaction(function () use ($bookingId, $allowEarlyCheckIn) {
             $booking = Booking::with('rooms')->lockForUpdate()->findOrFail($bookingId);
             if ($booking->status !== 'confirmed') throw new DomainException('Booking phải ở trạng thái đã xác nhận.');
-            if ($booking->check_in->toDateString() !== now('Asia/Ho_Chi_Minh')->toDateString()) {
+            $now = now('Asia/Ho_Chi_Minh');
+            if ($booking->check_in->toDateString() !== $now->toDateString()) {
                 throw new DomainException('Booking chưa đến ngày nhận phòng.');
             }
-            if (now('Asia/Ho_Chi_Minh')->hour < 14 && ! $allowEarlyCheckIn) {
+            if ($allowEarlyCheckIn && $now->hour < 12) {
+                throw new DomainException('Chỉ hỗ trợ check-in sớm từ 12:00 đến 13:59 ngày nhận phòng.');
+            }
+            if (! $allowEarlyCheckIn && $now->hour < 14) {
                 throw new DomainException('Chưa đến giờ nhận phòng (14:00).');
             }
-            if (now('Asia/Ho_Chi_Minh')->hour >= 18) {
+            if ($now->hour >= 18) {
                 throw new DomainException('Đã quá 18:00, booking chưa nhận phòng đã tự hủy.');
             }
             if ($booking->payment_method !== 'cash' && !$booking->isPaid()) {

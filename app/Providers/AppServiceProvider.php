@@ -129,7 +129,9 @@ class AppServiceProvider extends ServiceProvider
     private function registerCacheAndOutboxObservers(): void
     {
         RoomType::saved(function (RoomType $roomType) {
-            $version = app(CacheVersionService::class)->bumpCatalogVersion();
+            $cache = app(CacheVersionService::class);
+            $version = $cache->bumpCatalogVersion();
+            $cache->bumpKnowledgeVersion();
             app(OutboxService::class)->recordCatalogMutation('room_type_upserted', [
                 'actor_type' => 'admin',
                 'room_type_id' => (int) $roomType->id,
@@ -138,7 +140,9 @@ class AppServiceProvider extends ServiceProvider
         });
 
         PriceSetting::saved(function (PriceSetting $setting) {
-            $version = app(CacheVersionService::class)->bumpCatalogVersion();
+            $cache = app(CacheVersionService::class);
+            $version = $cache->bumpCatalogVersion();
+            $cache->bumpKnowledgeVersion();
             app(OutboxService::class)->recordCatalogMutation('price_setting_upserted', [
                 'actor_type' => 'admin',
                 'price_setting_id' => (int) $setting->id,
@@ -147,7 +151,9 @@ class AppServiceProvider extends ServiceProvider
         });
 
         PriceSetting::deleted(function (PriceSetting $setting) {
-            $version = app(CacheVersionService::class)->bumpCatalogVersion();
+            $cache = app(CacheVersionService::class);
+            $version = $cache->bumpCatalogVersion();
+            $cache->bumpKnowledgeVersion();
             app(OutboxService::class)->recordCatalogMutation('price_setting_deleted', [
                 'actor_type' => 'admin',
                 'price_setting_id' => (int) $setting->id,
@@ -165,6 +171,18 @@ class AppServiceProvider extends ServiceProvider
 
         Room::saved(function () {
             app(CacheVersionService::class)->bumpAvailabilityVersion();
+        });
+
+        \App\Models\Amenity::saved(function () {
+            $cache = app(CacheVersionService::class);
+            $cache->bumpCatalogVersion();
+            $cache->bumpKnowledgeVersion();
+        });
+
+        \App\Models\Amenity::deleted(function () {
+            $cache = app(CacheVersionService::class);
+            $cache->bumpCatalogVersion();
+            $cache->bumpKnowledgeVersion();
         });
     }
 }

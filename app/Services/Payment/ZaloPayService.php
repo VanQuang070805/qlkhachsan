@@ -14,42 +14,88 @@ class ZaloPayService
 
     public function __construct()
     {
-        $this->appId    = (string) config('payment.zalopay.app_id', '');
-        $this->key1     = (string) config('payment.zalopay.key1', '');
-        $this->key2     = (string) config('payment.zalopay.key2', '');
-        $this->endpoint = (string) config('payment.zalopay.endpoint', 'https://sb-openapi.zalopay.vn/v2/create');
+        $this->appId    = trim((string) config('payment.zalopay.app_id', ''));
+        $this->key1     = trim((string) config('payment.zalopay.key1', ''));
+        $this->key2     = trim((string) config('payment.zalopay.key2', ''));
+        $this->endpoint = trim((string) (config('payment.zalopay.endpoint') ?: 'https://sb-openapi.zalopay.vn/v2/create'));
     }
 
     public function createPaymentUrl(Booking $booking, ?int $amount = null, string $purpose = 'deposit'): string
     {
-        $appTransId = date('ymd') . '_' . $booking->id . '_' . time();
-        $appTime    = round(microtime(true) * 1000);
-        $amount = $amount ?? (int) $booking->deposit_amount;
-        $embedData  = json_encode(['booking_id' => $booking->id, 'purpose' => $purpose]);
-        $items      = json_encode([]);
-        $description = "Khách sạn - Thanh toán đặt phòng #{$booking->id}";
-        $appUser = 'hotel_' . ($booking->user_id ?? $booking->id);
+        if ($this->appId === '' || $this->key1 === '') {
+            return route('payment.error', $booking->id);
+        }
 
-        $data = (int)$this->appId . '|' . $appTransId . '|' . $appUser
+        $purposeTag = $purpose === 'checkout' ? 'co' : 'dp';
+        $appTransId = date('ymd') . '_' . $booking->id . '_' . $purposeTag . '_' . time();
+        $appTime    = (int) round(microtime(true) * 1000);
+        $amount     = $amount ?? (int) $booking->deposit_amount;
+        $returnUrl  = (string) (config('payment.zalopay.redirect_url') ?: route('payment.zalopay.return', [
+            'booking_id' => $booking->id,
+            'purpose' => $purpose,
+        ]));
+        $embedData  = json_encode([
+            'booking_id' => $booking->id,
+            'purpose' => $purpose,
+            'redirecturl' => $returnUrl,
+        ]);
+        $items       = json_encode([]);
+        $description = "Rosaliza Hotel - Thanh toan dat phong #{$booking->id}";
+        $appUser     = 'hotel_' . ($booking->user_id ?? $booking->id);
+
+        $data = (int) $this->appId . '|' . $appTransId . '|' . $appUser
            . '|' . $amount . '|' . $appTime . '|' . $embedData . '|' . $items;
 
         $mac = hash_hmac('sha256', $data, $this->key1);
 
-        $response = Http::timeout(10)->retry(2, 250)->post($this->endpoint, [
-            'app_id' => (int) $this->appId,
-            'app_trans_id' => $appTransId,
-            'app_user' => $appUser,
-            'app_time'     => $appTime,
-            'item'         => $items,
-            'embed_data'   => $embedData,
-            'amount'       => $amount,
-            'description'  => $description,
-            'bank_code'    => '',
-            'callback_url' => route('webhook.zalopay'),
-            'mac'          => $mac,
-        ]);
+        try {
+            $response = Http::asForm()->timeout(10)->retry(2, 250, null, false)->post($this->endpoint, [
+                'app_id'       => (int) $this->appId,
+                'app_trans_id' => $appTransId,
+                'app_user'     => $appUser,
+                'app_time'     => $appTime,
+                'item'         => $items,
+                'embed_data'   => $embedData,
+                'amount'       => $amount,
+                'description'  => $description,
+                'bank_code'    => '',
+                'callback_url' => route('webhook.zalopay'),
+                'mac'          => $mac,
+            ]);
 
-        return $response->json('order_url') ?? route('payment.error', $booking->id);
+            if ($response->successful()) {
+                return (string) ($response->json('order_url') ?: route('payment.error', $booking->id));
+            }
+
+            \Illuminate\Support\Facades\Log::warning('ZaloPay createPaymentUrl rejected', [
+                'booking_id' => $booking->id,
+                'status' => $response->status(),
+            ]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('ZaloPay createPaymentUrl failed', [
+                'booking_id' => $booking->id,
+                'message' => $e->getMessage(),
+            ]);
+        }
+
+        return route('payment.error', $booking->id);
+    }
+
+    public function verifyRedirectChecksum(array $query): bool
+    {
+        if ($this->key2 === '' || empty($query['checksum'])) {
+            return false;
+        }
+
+        $raw = ($query['appid'] ?? '') . '|'
+            . ($query['apptransid'] ?? '') . '|'
+            . ($query['pmcid'] ?? '') . '|'
+            . ($query['bankcode'] ?? '') . '|'
+            . ($query['amount'] ?? '') . '|'
+            . ($query['discountamount'] ?? '') . '|'
+            . ($query['status'] ?? '');
+
+        return hash_equals(hash_hmac('sha256', $raw, $this->key2), (string) $query['checksum']);
     }
 
     public function verifyCallback(array $data): bool

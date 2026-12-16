@@ -211,7 +211,7 @@
                         </div>
                     </div>
 
-                    <a href="{{ route('rooms.index') }}" class="melia-btn-primary w-100 justify-content-center" style="min-height: 48px;">
+                    <a href="{{ route('rooms.index') }}" class="melia-btn-primary w-full justify-center" style="min-height: 48px;">
                         <span>Kiểm tra phòng trống ngay</span>
                         <i class="bi bi-arrow-right" aria-hidden="true"></i>
                     </a>

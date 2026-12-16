@@ -28,7 +28,7 @@
                 <p style="margin: 0 0 20px; font-size: 13px; color: #475569; word-break: break-word;">{{ $user->email }}</p>
                 <div class="account-profile__stats" style="width: 100%; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid rgba(0,0,0,0.06); padding-top: 16px;">
                     <span style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; color: #334155;"><i class="bi bi-shield-check text-emerald-600" aria-hidden="true"></i> Tài khoản đã xác thực</span>
-                    <span style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; color: #334155;"><i class="bi bi-calendar2-check text-primary" aria-hidden="true"></i> {{ $user->bookings()->count() }} kỳ nghỉ</span>
+                    <span style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; color: #334155;"><i class="bi bi-calendar2-check text-primary" aria-hidden="true"></i> {{ (int) ($stayedCount ?? 0) }} kỳ nghỉ</span>
                 </div>
             </div>
         </aside>
@@ -51,7 +51,22 @@
                 @endif
                 <div class="account-profile__form-head"><div><p class="editorial-eyebrow">Thông tin liên hệ</p><h2>Chi tiết hồ sơ</h2></div><i class="bi bi-person-lines-fill" aria-hidden="true"></i></div>
                 @foreach([['fullname','Họ và tên','text','Nguyễn Văn A'],['email','Email','email','you@example.com'],['phone','Số điện thoại','tel','0912345678']] as [$name,$label,$type,$placeholder])
-                <label class="account-field"><span>{{ $label }}</span><input type="{{ $type }}" name="{{ $name }}" value="{{ old($name,$user->$name) }}" placeholder="{{ $placeholder }}" @if($name==='phone') inputmode="numeric" pattern="0[0-9]{9}" maxlength="10" data-digits-only @endif required>@error($name)<small><i class="bi bi-exclamation-circle" aria-hidden="true"></i> {{ $message }}</small>@enderror</label>
+                <label class="account-field">
+                    <span>{{ $label }}</span>
+                    <input
+                        type="{{ $type }}"
+                        name="{{ $name }}"
+                        value="{{ $name === 'email' ? $user->email : old($name, $user->$name) }}"
+                        placeholder="{{ $placeholder }}"
+                        @if($name === 'email') readonly aria-readonly="true" style="background: #f8fafc; color: #64748b; cursor: not-allowed;" @endif
+                        @if($name === 'phone') inputmode="numeric" pattern="0[0-9]{9}" maxlength="10" data-digits-only @endif
+                        required
+                    >
+                    @if($name === 'email')
+                        <small style="color: #64748b; font-weight: 400;">Email đăng nhập được cố định để bảo vệ xác thực tài khoản.</small>
+                    @endif
+                    @error($name)<small><i class="bi bi-exclamation-circle" aria-hidden="true"></i> {{ $message }}</small>@enderror
+                </label>
                 @endforeach
                 <button class="button" type="submit">Lưu thay đổi</button>
                 @if($user->google_id)
@@ -82,4 +97,17 @@
         </form>
     </div>
 </section>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('input[data-digits-only]').forEach((input) => {
+        input.addEventListener('input', () => {
+            const maxLen = parseInt(input.getAttribute('maxlength') || '10', 10) || 10;
+            const digits = input.value.replace(/\D+/g, '').slice(0, maxLen);
+            if (input.value !== digits) {
+                input.value = digits;
+            }
+        });
+    });
+});
+</script>
 @endsection

@@ -1,11 +1,11 @@
 /* Page framing and centered section rhythm based on DESIGN_REFERENCE.md. */
 html {
-    overflow-x: hidden !important;
+    overflow-x: clip !important;
     max-width: 100vw !important;
 }
 body.client-shell {
     background: #fff;
-    overflow-x: hidden !important;
+    overflow-x: clip !important;
     max-width: 100% !important;
     width: 100% !important;
 }

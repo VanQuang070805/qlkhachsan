@@ -9,6 +9,7 @@ use App\Services\Chatbot\LangGraphChatbotService;
 use App\Services\OutboxService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class ChatbotController extends Controller
@@ -23,41 +24,50 @@ class ChatbotController extends Controller
 
     public function api(Request $request)
     {
-        $validated = $request->validate([
-            'message' => ['required', 'string', 'max:1000'],
-            'history' => ['sometimes', 'array', 'max:10'],
-            'history.*.role' => ['required_with:history', 'in:user,assistant'],
-            'history.*.content' => ['required_with:history', 'string', 'max:1000'],
-            'page_context' => ['sometimes', 'nullable', 'array'],
-            'page_context.path' => ['sometimes', 'nullable', 'string', 'max:200'],
-            'page_context.title' => ['sometimes', 'nullable', 'string', 'max:200'],
-            'page_context.room_name' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'page_context.room_price' => ['sometimes', 'nullable', 'string', 'max:80'],
-            'page_context.check_in' => ['sometimes', 'nullable', 'string', 'max:40'],
-            'page_context.check_out' => ['sometimes', 'nullable', 'string', 'max:40'],
-            'page_context.guests' => ['sometimes', 'nullable', 'string', 'max:40'],
-        ]);
-        $message = trim($validated['message']);
-        $history = $validated['history'] ?? [];
-        $pageContext = is_array($validated['page_context'] ?? null) ? $validated['page_context'] : [];
+        $parsed = $this->validateChatPayload($request);
+        if ($parsed instanceof \Illuminate\Http\JsonResponse) {
+            return $parsed;
+        }
+        ['message' => $message, 'history' => $history, 'page_context' => $pageContext] = $parsed;
 
-        if (! $this->scope->allows($message, $history)) {
+        if ($spamError = $this->checkAntiSpamGuard($request, $message)) {
+            return response()->json([
+                'source' => 'anti-spam',
+                'message' => $spamError,
+                'reply' => $spamError,
+            ], 429);
+        }
+
+        $oosKey = $this->outOfScopeCacheKey($request);
+        $scopeEval = $this->scope->evaluate($message, $history, (int) Cache::get($oosKey, 0));
+        if (! $scopeEval['allowed']) {
             return response()->json([
                 'source' => 'scope-guard',
-                'reply' => $this->scope->refusal(),
+                'category' => $scopeEval['category'],
+                'reply' => $scopeEval['refusal'],
                 'sources' => [],
             ]);
         }
 
         if (! $this->langGraph->configured()) {
+            $this->releaseAntiSpamSlotOnUpstreamFailure($request, $message);
+
             return response()->json([
                 'source' => 'error',
-                'message' => 'Pico đang tạm thời bảo trì. Bạn vui lòng thử lại sau ít phút.',
+                'message' => $scopeEval['language'] === 'en'
+                    ? 'Pico is temporarily under maintenance. Please try again in a few minutes.'
+                    : 'Pico đang tạm thời bảo trì. Bạn vui lòng thử lại sau ít phút.',
             ], 503);
+        }
+
+        if ($scopeEval['increment_out_of_scope']) {
+            Cache::put($oosKey, $scopeEval['out_of_scope_used'], now()->addHours(2));
         }
 
         $answer = $this->langGraph->ask($request, $message, $history, $pageContext);
         if (! $answer) {
+            $this->releaseAntiSpamSlotOnUpstreamFailure($request, $message);
+
             return response()->json([
                 'source' => 'error',
                 'message' => 'Pico đang tạm thời mất kết nối. Bạn vui lòng thử lại sau ít phút.',
@@ -73,6 +83,7 @@ class ChatbotController extends Controller
 
     public function reset(Request $request)
     {
+        Cache::forget($this->outOfScopeCacheKey($request));
         $this->langGraph->resetThread($request);
         if ($request->hasSession()) {
             $request->session()->save();
@@ -83,33 +94,39 @@ class ChatbotController extends Controller
 
     public function stream(Request $request)
     {
-        $validated = $request->validate([
-            'message' => ['required', 'string', 'max:1000'],
-            'history' => ['sometimes', 'array', 'max:10'],
-            'history.*.role' => ['required_with:history', 'in:user,assistant'],
-            'history.*.content' => ['required_with:history', 'string', 'max:1000'],
-            'page_context' => ['sometimes', 'nullable', 'array'],
-            'page_context.path' => ['sometimes', 'nullable', 'string', 'max:200'],
-            'page_context.title' => ['sometimes', 'nullable', 'string', 'max:200'],
-            'page_context.room_name' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'page_context.room_price' => ['sometimes', 'nullable', 'string', 'max:80'],
-            'page_context.check_in' => ['sometimes', 'nullable', 'string', 'max:40'],
-            'page_context.check_out' => ['sometimes', 'nullable', 'string', 'max:40'],
-            'page_context.guests' => ['sometimes', 'nullable', 'string', 'max:40'],
-        ]);
-        $message = trim($validated['message']);
-        $history = $validated['history'] ?? [];
-        $pageContext = is_array($validated['page_context'] ?? null) ? $validated['page_context'] : [];
+        $parsed = $this->validateChatPayload($request);
+        if ($parsed instanceof \Illuminate\Http\JsonResponse) {
+            return $parsed;
+        }
+        ['message' => $message, 'history' => $history, 'page_context' => $pageContext] = $parsed;
 
-        if (! $this->scope->allows($message, $history)) {
-            return $this->scopedStreamResponse($this->scope->refusal());
+        if ($spamError = $this->checkAntiSpamGuard($request, $message)) {
+            return response()->json([
+                'source' => 'anti-spam',
+                'message' => $spamError,
+                'reply' => $spamError,
+            ], 429);
+        }
+
+        $oosKey = $this->outOfScopeCacheKey($request);
+        $scopeEval = $this->scope->evaluate($message, $history, (int) Cache::get($oosKey, 0));
+        if (! $scopeEval['allowed']) {
+            return $this->scopedStreamResponse($scopeEval['refusal']);
         }
 
         if (! $this->langGraph->configured()) {
+            $this->releaseAntiSpamSlotOnUpstreamFailure($request, $message);
+
             return response()->json([
                 'source' => 'error',
-                'message' => 'Pico đang tạm thời bảo trì. Bạn vui lòng thử lại sau ít phút.',
+                'message' => $scopeEval['language'] === 'en'
+                    ? 'Pico is temporarily under maintenance. Please try again in a few minutes.'
+                    : 'Pico đang tạm thời bảo trì. Bạn vui lòng thử lại sau ít phút.',
             ], 503);
+        }
+
+        if ($scopeEval['increment_out_of_scope']) {
+            Cache::put($oosKey, $scopeEval['out_of_scope_used'], now()->addHours(2));
         }
 
         $threadId = $this->langGraph->hasCachedPublicReply($message, $history, $request, $pageContext)
@@ -149,7 +166,19 @@ class ChatbotController extends Controller
                 $flushSse();
             }, $sources, $threadId, $history, $pageContext);
 
+            if ((! $ok || ! $emitted) && ! $emitted) {
+                $fallback = $this->langGraph->ask($request, $message, $history, $pageContext);
+                if (is_array($fallback) && ! empty($fallback['reply'])) {
+                    $emitted = true;
+                    $ok = true;
+                    $sources = is_array($fallback['sources'] ?? null) ? $fallback['sources'] : [];
+                    echo 'data: '.json_encode(['delta' => (string) $fallback['reply']], JSON_UNESCAPED_UNICODE)."\n\n";
+                    $flushSse();
+                }
+            }
+
             if (! $ok || ! $emitted) {
+                $this->releaseAntiSpamSlotOnUpstreamFailure($request, $message);
                 echo 'data: '.json_encode([
                     'error' => 'Pico đang tạm thời mất kết nối. Bạn vui lòng thử lại sau ít phút.',
                 ], JSON_UNESCAPED_UNICODE)."\n\n";
@@ -217,9 +246,84 @@ class ChatbotController extends Controller
     public function deleteThread(Request $request, string $thread)
     {
         abort_unless((bool) preg_match('/^[A-Za-z0-9_-]{1,120}$/', $thread), 422);
+        Cache::forget($this->outOfScopeCacheKey($request));
         $this->langGraph->resetThread($request);
 
         return response()->noContent();
+    }
+
+    private function outOfScopeCacheKey(Request $request): string
+    {
+        return 'royal:chatbot:oos-count:'.$this->langGraph->sessionParticipantId($request);
+    }
+
+    /**
+     * Validate and sanitize incoming chat payload without ever issuing a 302 HTML redirect
+     * when the client sends Accept: text/event-stream, and strip empty history items.
+     *
+     * @return array{message: string, history: array<int, array{role: string, content: string}>, page_context: array<string, mixed>}|\Illuminate\Http\JsonResponse
+     */
+    private function validateChatPayload(Request $request)
+    {
+        $rawHistory = is_array($request->input('history')) ? $request->input('history') : [];
+        $cleanHistory = [];
+        foreach (array_slice($rawHistory, -10) as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $role = (string) ($item['role'] ?? '');
+            $content = trim((string) ($item['content'] ?? ''));
+            if (! in_array($role, ['user', 'assistant'], true) || $content === '') {
+                continue;
+            }
+            $cleanHistory[] = [
+                'role' => $role,
+                'content' => mb_substr($content, 0, 1000, 'UTF-8'),
+            ];
+        }
+
+        $validator = Validator::make([
+            'message' => $request->input('message'),
+            'page_context' => $request->input('page_context'),
+        ], [
+            'message' => ['required', 'string', 'max:1000'],
+            'page_context' => ['sometimes', 'nullable', 'array'],
+            'page_context.path' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'page_context.title' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'page_context.room_name' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'page_context.room_price' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'page_context.check_in' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'page_context.check_out' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'page_context.guests' => ['sometimes', 'nullable', 'string', 'max:40'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'source' => 'validation-error',
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $validated = $validator->validated();
+
+        return [
+            'message' => trim((string) $validated['message']),
+            'history' => $cleanHistory,
+            'page_context' => is_array($validated['page_context'] ?? null) ? $validated['page_context'] : [],
+        ];
+    }
+
+    private function releaseAntiSpamSlotOnUpstreamFailure(Request $request, string $message): void
+    {
+        $actorKey = sha1($this->langGraph->sessionParticipantId($request).'|'.$request->ip());
+        Cache::forget("royal:chatbot:last_sent_ms:{$actorKey}");
+        $normalizedMsg = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $message) ?? ''), 'UTF-8');
+        $dupKey = "royal:chatbot:dup:{$actorKey}:".sha1($normalizedMsg);
+        $dupCount = (int) Cache::get($dupKey, 0);
+        if ($dupCount > 0) {
+            Cache::put($dupKey, $dupCount - 1, now()->addSeconds(30));
+        }
     }
 
     public function postThreadMessage(Request $request, string $thread)
@@ -244,15 +348,20 @@ class ChatbotController extends Controller
 
         $message = trim($validated['message']);
         $history = $validated['history'] ?? [];
-        if (! $this->scope->allows($message, $history)) {
+        $oosKey = $this->outOfScopeCacheKey($request);
+        $scopeEval = $this->scope->evaluate($message, $history, (int) Cache::get($oosKey, 0));
+        if (! $scopeEval['allowed']) {
             return response()->json([
                 'error' => [
                     'code' => 'CHATBOT_OUT_OF_SCOPE',
-                    'message' => $this->scope->refusal(),
+                    'message' => $scopeEval['refusal'],
                     'fields' => (object) [],
                     'correlation_id' => $corrId,
                 ],
             ], 422);
+        }
+        if ($scopeEval['increment_out_of_scope']) {
+            Cache::put($oosKey, $scopeEval['out_of_scope_used'], now()->addHours(2));
         }
 
         $participant = $this->langGraph->sessionParticipantId($request);
@@ -504,6 +613,61 @@ class ChatbotController extends Controller
         }
 
         $request->attributes->set('verified_chatbot_capability', $verification);
+
+        return null;
+    }
+
+    private function checkAntiSpamGuard(Request $request, string $message): ?string
+    {
+        if (app()->runningUnitTests() && ! config('services.langgraph.enforce_anti_spam_in_tests', false)) {
+            return null;
+        }
+
+        $actorKey = sha1($this->langGraph->sessionParticipantId($request).'|'.$request->ip());
+        $lockKey = "royal:chatbot:cooldown_lock:{$actorKey}";
+        $lockedUntil = (int) Cache::get($lockKey, 0);
+        $nowMs = (int) round(microtime(true) * 1000);
+
+        if ($lockedUntil > $nowMs) {
+            $waitSec = max(1, (int) ceil(($lockedUntil - $nowMs) / 1000));
+
+            return "Bạn đang gửi tin nhắn quá nhanh. Vui lòng đợi {$waitSec} giây trước khi gửi tiếp nhé.";
+        }
+
+        // 1. Minimum 1-second interval between consecutive messages
+        $lastSentKey = "royal:chatbot:last_sent_ms:{$actorKey}";
+        $lastSentMs = (int) Cache::get($lastSentKey, 0);
+        if ($lastSentMs > 0 && ($nowMs - $lastSentMs) < 1000) {
+            Cache::put($lockKey, $nowMs + 1000, now()->addSeconds(5));
+
+            return 'Bạn đang gửi tin nhắn quá nhanh. Vui lòng đợi 1 giây giữa mỗi lần gửi nhé.';
+        }
+        Cache::put($lastSentKey, $nowMs, now()->addSeconds(30));
+
+        // 2. Duplicate message flood guard (>= 3 identical messages within 30 seconds)
+        $normalizedMsg = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $message) ?? ''), 'UTF-8');
+        $dupKey = "royal:chatbot:dup:{$actorKey}:".sha1($normalizedMsg);
+        $dupCount = (int) Cache::get($dupKey, 0) + 1;
+        Cache::put($dupKey, $dupCount, now()->addSeconds(30));
+        if ($dupCount >= 3) {
+            Cache::put($lockKey, $nowMs + 15000, now()->addSeconds(20));
+
+            return 'Bạn vừa gửi lặp lại cùng một câu hỏi nhiều lần. Vui lòng đợi 15 giây hoặc đặt câu hỏi khác nhé.';
+        }
+
+        // 3. Sliding window burst guard (> 5 messages within 15 seconds)
+        $burstKey = "royal:chatbot:burst:{$actorKey}";
+        $timestamps = Cache::get($burstKey, []);
+        $timestamps = is_array($timestamps)
+            ? array_values(array_filter($timestamps, fn ($ts) => ($nowMs - (int) $ts) < 15000))
+            : [];
+        $timestamps[] = $nowMs;
+        Cache::put($burstKey, $timestamps, now()->addSeconds(20));
+        if (count($timestamps) > 5) {
+            Cache::put($lockKey, $nowMs + 15000, now()->addSeconds(20));
+
+            return 'Bạn đã gửi quá nhiều tin nhắn liên tiếp. Hộp thoại tạm khóa 15 giây để chống spam.';
+        }
 
         return null;
     }

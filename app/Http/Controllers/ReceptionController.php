@@ -18,6 +18,7 @@ class ReceptionController extends Controller
     public function index(Request $request)
     {
         app(\App\Services\ExpireNoShowBookings::class)->cancelDueBookings();
+        app(\App\Services\SyncOverdueRooms::class)->sync();
         $today = now('Asia/Ho_Chi_Minh')->toDateString();
         // Lấy toàn bộ phòng với trạng thái logic tính toán động
         $sql = "
@@ -276,6 +277,7 @@ class ReceptionController extends Controller
             }
         }
         $hourlyCheckoutAt = [];
+        $activeExtensionEligibilities = [];
         if ($activeCheckoutDates !== []) {
             $extensionLogs = DB::table('payment_logs')
                 ->whereIn('booking_id', array_keys($activeCheckoutDates))
@@ -296,6 +298,14 @@ class ReceptionController extends Controller
                     $hourlyCheckoutAt[$bookingId] = $metadata['due_at'];
                 }
             }
+
+            $stayExtensionService = app(\App\Services\StayExtensionService::class);
+            $activeBookings = Booking::with(['rooms.roomType', 'stayExtensionLogs', 'paymentLogs'])
+                ->whereIn('id', array_keys($activeCheckoutDates))
+                ->get();
+            foreach ($activeBookings as $activeBooking) {
+                $activeExtensionEligibilities[(int) $activeBooking->id] = $stayExtensionService->inspectEligibility($activeBooking, true);
+            }
         }
 
         // Phân nhóm phòng theo tầng
@@ -306,6 +316,20 @@ class ReceptionController extends Controller
             if ($activeBookingId > 0) {
                 $rArray['active_scheduled_checkout_at'] = $hourlyCheckoutAt[$activeBookingId]
                     ?? Carbon::parse($rArray['active_check_out'], 'Asia/Ho_Chi_Minh')->setTime(12, 0)->toIso8601String();
+                $eligibility = $activeExtensionEligibilities[$activeBookingId] ?? null;
+                $rArray['extension_can_extend'] = $eligibility ? (bool) $eligibility['can_extend'] : true;
+                $rArray['extension_max_days'] = $eligibility ? (int) $eligibility['max_days'] : 30;
+                $rArray['extension_max_hours'] = $eligibility ? (int) $eligibility['max_hours'] : 12;
+                $rArray['extension_block_reason'] = $eligibility['reason'] ?? null;
+                $rArray['extension_limit_note'] = $eligibility['limit_note'] ?? null;
+                $rArray['extension_pricing'] = $eligibility['pricing'] ?? null;
+            } else {
+                $rArray['extension_can_extend'] = false;
+                $rArray['extension_max_days'] = 0;
+                $rArray['extension_max_hours'] = 0;
+                $rArray['extension_block_reason'] = null;
+                $rArray['extension_limit_note'] = null;
+                $rArray['extension_pricing'] = null;
             }
             // Lấy danh sách tiện ích
             $amenitiesSql = "
@@ -478,7 +502,7 @@ class ReceptionController extends Controller
                 DB::commit();
                 return response()->json([
                     'success' => true,
-                    'message' => 'Trả phòng thành công! Phòng đã chuyển sang trạng thái dọn dẹp.',
+                    'message' => 'Đã chuyển phòng sang trạng thái dọn dẹp.',
                     'new_status' => 'cleaning'
                 ]);
             }
@@ -501,7 +525,7 @@ class ReceptionController extends Controller
                 'id' => $room->id,
                 'room_number' => $room->room_number,
                 'floor' => $room->floor,
-                'source' => $room->status === Room::STATUS_OCCUPIED ? 'Khách yêu cầu' : 'Khách đã trả phòng',
+                'source' => in_array($room->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true) ? 'Khách yêu cầu' : 'Khách đã trả phòng',
                 'requested_at' => optional($room->cleaning_requested_at)->toIso8601String(),
             ]);
 
@@ -514,7 +538,7 @@ class ReceptionController extends Controller
         $room = DB::transaction(function () use ($roomId) {
             $room = Room::query()->lockForUpdate()->findOrFail($roomId);
             abort_unless(
-                $room->status === Room::STATUS_OCCUPIED && $room->needs_cleaning,
+                in_array($room->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true) && $room->needs_cleaning,
                 409,
                 'Yêu cầu dọn phòng đã được xử lý hoặc phòng không còn khách.'
             );
@@ -531,7 +555,85 @@ class ReceptionController extends Controller
     }
 
     /**
-     * Check-in khách vãng lai vào phòng đang trống.
+     * Tra cứu danh sách phòng thực sự trống từ hôm nay đến ngày trả phòng (phục vụ đặt nhiều phòng / khách đoàn tại quầy).
+     */
+    public function availableWalkinRooms(Request $request)
+    {
+        $validated = $request->validate([
+            'check_out' => 'required|date_format:Y-m-d',
+        ]);
+
+        $now = now('Asia/Ho_Chi_Minh');
+        $today = $now->toDateString();
+        if ($validated['check_out'] <= $today) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ngày trả phòng phải sau ngày hôm nay.',
+                'errors' => ['check_out' => ['Ngày trả phòng phải sau ngày hôm nay.']],
+            ], 422);
+        }
+
+        $reservedIds = Booking::reservedRoomIds($today, $validated['check_out']);
+        $rooms = Room::with('roomType')
+            ->where('status', Room::STATUS_AVAILABLE)
+            ->when($reservedIds->isNotEmpty(), fn ($q) => $q->whereNotIn('id', $reservedIds))
+            ->orderBy('floor')
+            ->orderBy('room_number')
+            ->get();
+
+        $roomItems = $rooms->map(function (Room $room) use ($today, $validated) {
+            $basePrice = (float) ($room->roomType?->price ?? 0);
+            $stayPrice = round(PriceSetting::calculateTotalPrice($basePrice, $today, $validated['check_out']));
+
+            return [
+                'id' => (int) $room->id,
+                'room_number' => (string) $room->room_number,
+                'floor' => (int) $room->floor,
+                'room_type_id' => (int) $room->room_type_id,
+                'type_name' => (string) ($room->roomType?->type_name ?? 'Phòng tiêu chuẩn'),
+                'max_guests' => (int) ($room->roomType?->max_guests ?? 1),
+                'max_adults' => (int) ($room->roomType?->max_adults ?? 1),
+                'max_children' => (int) ($room->roomType?->max_children ?? 0),
+                'nightly_price' => round($basePrice),
+                'stay_price' => $stayPrice,
+            ];
+        })->values();
+
+        $byType = $roomItems
+            ->groupBy('room_type_id')
+            ->map(function ($group) {
+                $first = $group->first();
+                return [
+                    'room_type_id' => $first['room_type_id'],
+                    'type_name' => $first['type_name'],
+                    'available_count' => $group->count(),
+                    'max_guests' => $first['max_guests'],
+                    'max_adults' => $first['max_adults'],
+                    'max_children' => $first['max_children'],
+                    'nightly_price' => $first['nightly_price'],
+                    'stay_price' => $first['stay_price'],
+                    'room_ids' => $group->pluck('id')->values()->all(),
+                ];
+            })
+            ->values();
+
+        $nights = max(1, Carbon::parse($today)->diffInDays(Carbon::parse($validated['check_out'])));
+
+        return response()->json([
+            'success' => true,
+            'check_in' => $today,
+            'check_out' => $validated['check_out'],
+            'nights' => $nights,
+            'can_hold' => $now->hour < 18,
+            'current_hour' => $now->hour,
+            'total_available' => $roomItems->count(),
+            'rooms' => $roomItems,
+            'by_type' => $byType,
+        ]);
+    }
+
+    /**
+     * Check-in khách vãng lai / khách đoàn vào 1 hoặc nhiều phòng đang trống tại quầy.
      */
     public function walkinCheckin(Request $request)
     {
@@ -544,48 +646,77 @@ class ReceptionController extends Controller
         }
 
         $data = $request->validate([
-            'room_ids' => 'required|array|min:1|max:25',
+            'room_ids' => 'required|array|min:1|max:100',
             'room_ids.*' => 'required|integer|distinct|exists:rooms,id',
             'customer_name' => 'required|string|max:200',
             'customer_phone' => ['required', 'regex:/^0[0-9]{9}$/'],
             'customer_email' => 'nullable|email|max:200',
             'walkin_type' => 'required|in:now,hold',
-            'adult_count' => 'required|integer|min:1|max:100',
-            'child_count' => 'required|integer|min:0|max:100',
-            'check_out' => 'required|date_format:Y-m-d|after:today',
+            'adult_count' => 'required|integer|min:1|max:200',
+            'child_count' => 'required|integer|min:0|max:200',
+            'check_out' => 'required|date_format:Y-m-d',
         ]);
-        $today = now('Asia/Ho_Chi_Minh')->toDateString();
-        if ($data['walkin_type'] === 'hold' && now('Asia/Ho_Chi_Minh')->hour >= 18) {
+
+        $now = now('Asia/Ho_Chi_Minh');
+        $today = $now->toDateString();
+        if ($data['check_out'] <= $today) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ngày trả phòng phải sau ngày hôm nay.',
+                'errors' => ['check_out' => ['Ngày trả phòng phải sau ngày hôm nay.']],
+            ], 422);
+        }
+
+        if ($data['walkin_type'] === 'hold' && $now->hour >= 18) {
             return response()->json([
                 'success' => false,
                 'message' => 'Sau 18:00 không thể tạo đơn giữ phòng chờ nhận trong ngày. Vui lòng chọn nhận phòng ngay.',
             ], 422);
         }
+
         return DB::transaction(function () use ($data, $today) {
             $rooms = \App\Models\Room::with('roomType')->whereIn('id', $data['room_ids'])->orderBy('id')->lockForUpdate()->get();
-            if ($rooms->count() !== count($data['room_ids']) || $rooms->contains(fn ($room) => $room->status !== 'available')) {
-                return response()->json(['success'=>false, 'message'=>'Phòng chưa sẵn sàng. Vui lòng chọn phòng đang trống.'], 409);
+            $unavailableRooms = $rooms->filter(fn ($room) => $room->status !== 'available');
+            if ($rooms->count() !== count($data['room_ids']) || $unavailableRooms->isNotEmpty()) {
+                $roomLabels = $unavailableRooms->pluck('room_number')->map(fn ($num) => 'P.' . $num)->implode(', ');
+                $msg = $roomLabels !== ''
+                    ? "Phòng {$roomLabels} hiện chưa sẵn sàng. Vui lòng chọn phòng đang trống."
+                    : 'Phòng chưa sẵn sàng. Vui lòng chọn phòng đang trống.';
+                return response()->json(['success' => false, 'message' => $msg], 409);
             }
             if ($rooms->sum(fn ($room) => (int) $room->roomType->max_guests) < $data['adult_count'] + $data['child_count']) {
-                return response()->json(['success'=>false, 'message'=>'Các phòng đã chọn không đủ sức chứa cho số khách.'], 422);
+                return response()->json(['success' => false, 'message' => 'Các phòng đã chọn không đủ sức chứa cho số khách.'], 422);
             }
             if ($rooms->sum(fn ($room) => (int) $room->roomType->max_adults) < $data['adult_count']
                 || $rooms->sum(fn ($room) => (int) $room->roomType->max_children) < $data['child_count']) {
-                return response()->json(['success'=>false, 'message'=>'Các phòng đã chọn không phù hợp với cơ cấu người lớn và trẻ em.'], 422);
+                return response()->json(['success' => false, 'message' => 'Các phòng đã chọn không phù hợp với cơ cấu người lớn và trẻ em.'], 422);
             }
             $reserved = \App\Models\Booking::reservedRoomIds($today, $data['check_out']);
-            $conflict = $rooms->pluck('id')->intersect($reserved)->isNotEmpty();
-            if ($conflict) return response()->json(['success'=>false, 'message'=>'Phòng đã có lịch đặt trong thời gian này. Vui lòng chọn lại.'], 409);
+            $conflictedIds = $rooms->pluck('id')->intersect($reserved);
+            if ($conflictedIds->isNotEmpty()) {
+                $conflictNumbers = $rooms->whereIn('id', $conflictedIds)->pluck('room_number')->map(fn ($num) => 'P.' . $num)->implode(', ');
+                return response()->json([
+                    'success' => false,
+                    'message' => "Phòng {$conflictNumbers} đã có lịch đặt trong khoảng thời gian lưu trú này. Vui lòng chọn phòng khác.",
+                ], 409);
+            }
             $total = round($rooms->sum(fn ($room) => PriceSetting::calculateTotalPrice((float) $room->roomType->price, $today, $data['check_out'])));
             $isImmediateCheckin = $data['walkin_type'] === 'now';
             $booking = \App\Models\Booking::create([
-                'user_id'=>null, 'customer_name'=>$data['customer_name'],
-                'customer_phone'=>$data['customer_phone'], 'customer_email'=>$data['customer_email'] ?? '',
-                'check_in'=>$today, 'check_out'=>$data['check_out'],
-                'actual_check_in'=>$isImmediateCheckin ? now() : null,
-                'adult_count'=>$data['adult_count'], 'child_count'=>$data['child_count'],
-                'total_price'=>$total, 'deposit_amount'=>0, 'payment_method'=>'cash', 'payment_status'=>'pending',
-                'status'=>$isImmediateCheckin ? 'checked_in' : 'confirmed',
+                'user_id' => null,
+                'customer_name' => $data['customer_name'],
+                'customer_phone' => $data['customer_phone'],
+                'customer_email' => $data['customer_email'] ?? '',
+                'check_in' => $today,
+                'check_out' => $data['check_out'],
+                'actual_check_in' => $isImmediateCheckin ? now() : null,
+                'adult_count' => $data['adult_count'],
+                'child_count' => $data['child_count'],
+                'total_price' => $total,
+                'deposit_amount' => 0,
+                'payment_method' => 'cash',
+                'payment_status' => 'pending',
+                'status' => $isImmediateCheckin ? 'checked_in' : 'confirmed',
             ]);
             $booking->rooms()->attach($rooms->pluck('id'));
             if ($isImmediateCheckin) {
@@ -595,9 +726,24 @@ class ReceptionController extends Controller
                     'cleaning_requested_at' => null,
                 ]);
             }
+
+            $roomCount = $rooms->count();
+            $roomNumbers = $rooms->pluck('room_number')->values()->all();
+            $message = $isImmediateCheckin
+                ? ($roomCount > 1
+                    ? "Nhận phòng thành công cho {$roomCount} phòng (Đơn #{$booking->id})."
+                    : "Nhận phòng thành công (Đơn #{$booking->id}).")
+                : ($roomCount > 1
+                    ? "Đã giữ {$roomCount} phòng tại quầy (Đơn #{$booking->id})."
+                    : 'Đã giữ booking; phòng vẫn được hiển thị theo trạng thái vật lý hiện tại.');
+
             return response()->json([
                 'success' => true,
-                'message' => $isImmediateCheckin ? 'Nhận phòng thành công.' : 'Đã giữ booking; phòng vẫn được hiển thị theo trạng thái vật lý hiện tại.',
+                'booking_id' => $booking->id,
+                'room_count' => $roomCount,
+                'room_numbers' => $roomNumbers,
+                'total_price' => $total,
+                'message' => $message,
             ]);
         });
     }
@@ -618,6 +764,11 @@ class ReceptionController extends Controller
         $max = $mode === 'hours' ? 12 : 30;
         if (!in_array($mode, ['hours', 'days'], true) || $amount === false || $amount > $max) {
             return response()->json(['success' => false, 'message' => 'Thời lượng gia hạn không hợp lệ.'], 400);
+        }
+
+        $roomRecord = Room::find($roomId);
+        if (! $roomRecord || ! in_array($roomRecord->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true)) {
+            return response()->json(['success' => false, 'message' => 'Phòng không ở trạng thái đang lưu trú để gia hạn.'], 409);
         }
 
         $booking = Booking::query()
@@ -714,6 +865,28 @@ class ReceptionController extends Controller
                 return response()->json(['success' => false, 'message' => 'Không tìm thấy thông tin đơn đặt phòng #' . $bookingId], 404);
             }
 
+            if ($token !== null) {
+                $statusStr = (string) $booking->status;
+                if (in_array($statusStr, ['cancelled', 'rejected'], true)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Mã QR không còn hiệu lực do đơn đặt phòng #' . $booking->id . ' đã bị hủy.',
+                    ], 400);
+                }
+                if ($statusStr === 'checked_in') {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Mã QR đã được sử dụng (đơn #' . $booking->id . ' đã nhận phòng).',
+                    ], 400);
+                }
+                if (in_array($statusStr, ['completed', 'checked_out'], true)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Mã QR đã hết hiệu lực (đơn #' . $booking->id . ' đã hoàn tất trả phòng).',
+                    ], 400);
+                }
+            }
+
             $rooms = DB::select("
                 SELECT r.id, r.room_number, r.status as room_status, rt.type_name
                 FROM booking_rooms br
@@ -775,7 +948,7 @@ class ReceptionController extends Controller
     }
     public function cancellations()
     {
-        $cancellations = \App\Models\Booking::with('rooms')
+        $cancellations = \App\Models\Booking::with(['rooms', 'paymentLogs'])
             ->where('status', 'cancelled')->orderByDesc('cancelled_at')->get()
             ->each(fn ($booking) => $booking->setAttribute('room_numbers', $booking->rooms->sortBy('room_number')->pluck('room_number')->join(', ')));
 

@@ -130,6 +130,15 @@ class PaymentController extends Controller
     // ── VietQR ────────────────────────────────────────────
     private function showVietQR(Booking $booking)
     {
+        $createdAt = $booking->created_at ?? ($booking->booking_date ? \Carbon\Carbon::parse($booking->booking_date) : null);
+        if ($createdAt && $createdAt->lte(now()->subMinutes(30))) {
+            app(ExpirePendingBookingHolds::class)->expireIfDue($booking);
+            $booking->refresh();
+            if ($booking->status === 'cancelled') {
+                return redirect()->route('payment.error', $booking->id)
+                    ->with('error', 'Phiên giữ chỗ thanh toán VietQR đã quá thời hạn tối đa 30 phút.');
+            }
+        }
         $booking->touch();
         $qrData = $this->vietqr->generateQR($booking);
         return view('payment.vietqr', compact('booking', 'qrData'));
@@ -411,15 +420,50 @@ class PaymentController extends Controller
     public function vnpayReturn(Request $request)
     {
         $data = $request->all();
+        $txnParts = explode('_', (string) ($data['vnp_TxnRef'] ?? '0'));
+        $bookingId = (int) ($txnParts[0] ?? 0);
+        $purpose = ($txnParts[1] ?? 'deposit') === 'checkout' ? 'checkout' : 'deposit';
 
         if (!$this->vnpay->verifySecureHash($data)) {
-            return redirect()->route('payment.error', $data['vnp_TxnRef'] ?? 0);
+            if ($bookingId <= 0) {
+                return redirect()->route('home')->with('error', 'Chữ ký giao dịch thanh toán không hợp lệ.');
+            }
+
+            return redirect()->route('payment.error', $bookingId);
         }
 
-        $bookingId = (int) explode('_', (string) ($data['vnp_TxnRef'] ?? '0'))[0];
+        if ($bookingId <= 0) {
+            return redirect()->route('home')->with('error', 'Không xác định được mã đặt phòng từ cổng thanh toán.');
+        }
 
-        if (($data['vnp_ResponseCode'] ?? '') === '00') {
-            return redirect()->route('payment.success', $bookingId);
+        if (($data['vnp_ResponseCode'] ?? '') === '00' && ($data['vnp_TransactionStatus'] ?? '00') === '00') {
+            $booking = Booking::find($bookingId);
+            $amount = isset($data['vnp_Amount']) ? ((float) $data['vnp_Amount'] / 100) : null;
+            $transNo = trim((string) ($data['vnp_TransactionNo'] ?? $data['vnp_TxnRef'] ?? ''));
+
+            if ($booking && $transNo !== '' && $amount !== null) {
+                if ($purpose === 'checkout') {
+                    if ($booking->status !== 'completed') {
+                        $this->confirmCheckoutPayment($booking, 'vnpay', $transNo, (float) $amount, $data);
+                    }
+                    $booking->refresh();
+
+                    return $this->checkoutReturnRedirect($booking, $request);
+                }
+
+                if (! $booking->isPaid() && $this->amountMatches((float) $booking->deposit_amount, $amount)) {
+                    $confirmed = $this->confirmPayment($booking, 'vnpay', $transNo, $data);
+                    if (! $confirmed) {
+                        $this->recordRejectedPayment($booking, 'vnpay', $transNo, (float) $amount, $data);
+                    }
+                }
+                $booking->refresh();
+                if ($booking->isPaid()) {
+                    return redirect()->route('payment.success', $bookingId);
+                }
+            }
+
+            return redirect()->route('payment.error', $bookingId);
         }
 
         return redirect()->route('payment.error', $bookingId);
@@ -432,23 +476,17 @@ class PaymentController extends Controller
         $this->authorizeCustomerBooking($booking);
         abort_unless($booking->isPaid() && in_array($booking->status, ['confirmed', 'checked_in', 'completed'], true), 409, 'Thanh toán chưa được xác nhận.');
 
-        $checkin_token = in_array($booking->status, ['confirmed', 'checked_in'], true)
-            ? app(\App\Services\CheckInTokenService::class)->qrPayload($booking)
+        $tokens = app(\App\Services\CheckInTokenService::class);
+        $checkin_token = $tokens->canDisplayQr($booking)
+            ? $tokens->qrPayload($booking)
             : null;
         $qr_base64 = '';
-        if ($checkin_token && class_exists('Endroid\QrCode\QrCode')) {
+        if ($checkin_token) {
             try {
-                $qr = QrCode::create($checkin_token)
-                    ->setEncoding(new Encoding('UTF-8'))
-                    ->setErrorCorrectionLevel(new ErrorCorrectionLevelHigh())
-                    ->setSize(300)
-                    ->setMargin(10)
-                    ->setForegroundColor(new Color(0, 0, 0))
-                    ->setBackgroundColor(new Color(255, 255, 255));
-
-                $writer = new PngWriter();
-                $result = $writer->write($qr);
-                $qr_base64 = base64_encode($result->getString());
+                $pngBytes = \App\Support\PurePhpQrPng::generate($checkin_token, 300, 10);
+                if ($pngBytes !== '') {
+                    $qr_base64 = base64_encode($pngBytes);
+                }
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning("Không thể sinh mã QR base64 cho booking #{$bookingId}: " . $e->getMessage());
             }
@@ -548,9 +586,14 @@ class PaymentController extends Controller
 
             if ($confirmed) {
                 try {
-                    $this->sendPaymentConfirmationEmail($booking, $gateway, $transactionId);
+                    $freshBooking = Booking::with(['rooms.roomType', 'user'])->find($booking->id) ?? $booking;
+                    $this->sendPaymentConfirmationEmail($freshBooking, $gateway, $transactionId);
                 } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::warning('Payment receipt delivery failed', ['booking_id' => $booking->id, 'exception' => get_class($e)]);
+                    \Illuminate\Support\Facades\Log::warning('Payment receipt delivery failed', [
+                        'booking_id' => $booking->id,
+                        'exception' => get_class($e),
+                        'message' => $e->getMessage(),
+                    ]);
                 }
             }
 
@@ -597,16 +640,33 @@ class PaymentController extends Controller
 
                 $roomIds = $booking->rooms->pluck('id');
                 Room::whereIn('id', $roomIds)->orderBy('id')->lockForUpdate()->get();
+
+                $pendingLog = PaymentLog::where('booking_id', $booking->id)
+                    ->where('gateway', $gateway)->where('purpose', 'checkout')
+                    ->where('status', 'pending')->whereNull('transaction_id')
+                    ->latest()->lockForUpdate()->first();
+
                 $lateFee = $this->lateCheckoutFee($booking);
                 $booking->late_checkout_fee = $lateFee;
                 $expected = $booking->outstandingAmount();
-                if (!$this->amountMatches($expected, $amount)) return false;
 
-                $log = PaymentLog::where('booking_id', $booking->id)
-                    ->where('gateway', $gateway)->where('purpose', 'checkout')
-                    ->where('status', 'pending')->whereNull('transaction_id')
-                    ->latest()->lockForUpdate()->first()
-                    ?? new PaymentLog(['booking_id' => $booking->id, 'gateway' => $gateway]);
+                if (! $this->amountMatches($expected, $amount)) {
+                    $baseOutstanding = max(0, round((float) $booking->total_price - $booking->successfulPaymentAmount(), 2));
+                    $honorsInitiatedCheckout = $pendingLog
+                        && $pendingLog->created_at
+                        && $pendingLog->created_at->gte(now()->subMinutes(15))
+                        && $this->amountMatches((float) $pendingLog->amount, $amount)
+                        && $amount + 0.01 >= $baseOutstanding;
+
+                    if (! $honorsInitiatedCheckout) {
+                        return false;
+                    }
+
+                    $lateFee = max(0, round($amount - $baseOutstanding, 2));
+                    $booking->late_checkout_fee = $lateFee;
+                }
+
+                $log = $pendingLog ?? new PaymentLog(['booking_id' => $booking->id, 'gateway' => $gateway]);
                 $log->fill([
                     'transaction_id' => $transactionId,
                     'amount' => $amount,
@@ -681,106 +741,52 @@ class PaymentController extends Controller
     private function sendPaymentConfirmationEmail(Booking $booking, string $method, string $transId): void
     {
         try {
-            $to      = $booking->customer_email;
-            $name    = $booking->customer_name;
+            $booking->loadMissing(['rooms.roomType', 'user']);
+            $to = trim((string) ($booking->customer_email ?: $booking->user?->email ?: ''));
+            if ($to === '') {
+                return;
+            }
+
+            $name    = trim((string) ($booking->customer_name ?: $booking->user?->fullname ?: 'Quý khách'));
             $hotel   = config('app.name', 'Rosaliza Hotel');
             $subject = "Xác nhận đặt phòng & Mã nhận phòng QR - #{$booking->id} | {$hotel}";
+            $rooms   = $booking->rooms;
 
-            $booking->loadMissing('rooms.roomType');
-            $rooms = $booking->rooms;
-
-            $qrBytes = $this->generateQrCodeBytes($booking);
+            $qrBytes   = $this->generateQrCodeBytes($booking);
             $logoBytes = '';
-            $body = $this->buildPaymentEmailHtml($booking, $rooms, $method, $transId, $hotel, $qrBytes !== '', $logoBytes !== '');
-            
-            $mailCfg = [
-                'host'       => config('mail.mailers.smtp.host'),
-                'port'       => config('mail.mailers.smtp.port'),
-                'username'   => config('mail.mailers.smtp.username'),
-                'password'   => config('mail.mailers.smtp.password'),
-                'encryption' => config('mail.mailers.smtp.encryption'),
-                'from_email' => config('mail.from.address'),
-                'from_name'  => config('mail.from.name'),
-            ];
+            $viewData  = $this->buildPaymentEmailData($booking, $rooms, $method, $transId, $hotel, $qrBytes !== '', $logoBytes !== '');
 
-            $this->sendMailWithPHPMailer($to, $name, $subject, $body, $mailCfg, $qrBytes, $logoBytes);
+            \Illuminate\Support\Facades\Mail::to($to, $name)
+                ->send(new \App\Mail\BookingConfirmedMail($viewData, $subject, $qrBytes, $logoBytes));
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Payment receipt delivery failed', ['booking_id' => $booking->id, 'exception' => get_class($e)]);
+            \Illuminate\Support\Facades\Log::warning('Payment receipt delivery failed', [
+                'booking_id' => $booking->id,
+                'exception' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
         }
     }
 
     private function generateQrCodeBytes(Booking $booking): string
     {
-        if (!class_exists('Endroid\QrCode\QrCode')) {
+        try {
+            $qrData = app(\App\Services\CheckInTokenService::class)->qrPayload($booking);
+
+            return \App\Support\PurePhpQrPng::generate($qrData, 300, 10);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('QR generation fallback failed', [
+                'booking_id' => $booking->id,
+                'message' => $e->getMessage(),
+            ]);
+
             return '';
         }
-
-        $qr_data = app(\App\Services\CheckInTokenService::class)->qrPayload($booking);
-
-        $qr = QrCode::create($qr_data)
-            ->setEncoding(new Encoding('UTF-8'))
-            ->setErrorCorrectionLevel(new ErrorCorrectionLevelHigh())
-            ->setSize(300)
-            ->setMargin(10)
-            ->setForegroundColor(new Color(0, 0, 0))
-            ->setBackgroundColor(new Color(255, 255, 255));
-
-        $writer = new PngWriter();
-        return $writer->write($qr)->getString();
     }
 
-    private function sendMailWithPHPMailer(string $to, string $name, string $subject, string $body, array $mailCfg, ?string $qrBytes = null, ?string $logoBytes = null): void
-    {
-        if (empty($to)) return;
-
-        if (class_exists('PHPMailer\PHPMailer\PHPMailer') && !empty($mailCfg['host'])) {
-            $mail = new PHPMailer(true);
-            $mail->isSMTP();
-            $mail->Host       = $mailCfg['host'];
-            $mail->SMTPAuth   = true;
-            $mail->Username   = $mailCfg['username'];
-            $mail->Password   = str_replace(' ', '', (string) ($mailCfg['password'] ?? ''));
-            $mail->SMTPSecure = $mailCfg['encryption'] ?? 'tls';
-            $mail->Port       = $mailCfg['port'] ?? 587;
-            $mail->CharSet    = 'UTF-8';
-            $mail->setFrom($mailCfg['from_email'] ?? $mailCfg['username'], $mailCfg['from_name'] ?? 'Khách Sạn');
-            $mail->addAddress($to, $name);
-            
-            if ($logoBytes) {
-                $mail->addStringEmbeddedImage($logoBytes, 'royal-hotel-logo', 'Royal_Hotel_Logo.png', PHPMailer::ENCODING_BASE64, 'image/png');
-            }
-            if ($qrBytes) {
-                $mail->addStringEmbeddedImage($qrBytes, 'checkin-qr', 'CheckIn_QR.png', PHPMailer::ENCODING_BASE64, 'image/png');
-                $mail->addStringAttachment($qrBytes, 'CheckIn_QR.png', PHPMailer::ENCODING_BASE64, 'image/png');
-            }
-            
-            $mail->isHTML(true);
-            $mail->Subject = $subject;
-            $mail->Body    = $body;
-            $mail->AltBody = preg_replace('/\s+/u', ' ', trim(strip_tags($body))) ?: $subject;
-            $mail->send();
-            return;
-        }
-
-        // Fallback: Laravel default mailer
-        \Illuminate\Support\Facades\Mail::html($body, function ($message) use ($to, $name, $subject, $qrBytes, $logoBytes) {
-            $message->to($to, $name)
-                    ->subject($subject);
-            $replacements = [];
-            if ($logoBytes) {
-                $replacements['cid:royal-hotel-logo'] = $message->embedData($logoBytes, 'Royal_Hotel_Logo.png', 'image/png');
-            }
-            if ($qrBytes) {
-                $replacements['cid:checkin-qr'] = $message->embedData($qrBytes, 'CheckIn_QR.png', 'image/png');
-                $message->attachData($qrBytes, 'CheckIn_QR.png', ['mime' => 'image/png']);
-            }
-            if ($replacements) {
-                $message->getSymfonyMessage()->html(str_replace(array_keys($replacements), array_values($replacements), $body));
-            }
-        });
-    }
-
-    private function buildPaymentEmailHtml(Booking $b, $rooms, string $method, string $transId, string $hotel, bool $hasQr = false, bool $hasLogo = false): string
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildPaymentEmailData(Booking $b, $rooms, string $method, string $transId, string $hotel, bool $hasQr = false, bool $hasLogo = false): array
     {
         $paid = $b->successfulPaymentAmount();
         $depositPrice = $paid > 0
@@ -806,14 +812,14 @@ class PaymentController extends Controller
         ];
         $methodLabel = $supportedMethods[$method] ?? $method;
 
-        $refundDeadlineDays = 5;
+        $refundDeadlineDays = 3;
         try {
             $refundDeadlineDays = $b->refundDeadlineDays();
         } catch (\Throwable) {
-            $refundDeadlineDays = 5;
+            $refundDeadlineDays = 3;
         }
 
-        return view('emails.booking_confirmation', [
+        return [
             'booking' => $b,
             'rooms' => $rooms,
             'methodLabel' => $methodLabel,
@@ -828,7 +834,12 @@ class PaymentController extends Controller
             'depositFormatted' => $depositFormatted,
             'remainingFormatted' => $remainingFormatted,
             'refundDeadlineDays' => $refundDeadlineDays,
-        ])->render();
+        ];
+    }
+
+    private function buildPaymentEmailHtml(Booking $b, $rooms, string $method, string $transId, string $hotel, bool $hasQr = false, bool $hasLogo = false): string
+    {
+        return view('emails.booking_confirmation', $this->buildPaymentEmailData($b, $rooms, $method, $transId, $hotel, $hasQr, $hasLogo))->render();
     }
     public function staffCheckoutPayment(Request $request, int $bookingId)
     {
@@ -892,16 +903,24 @@ class PaymentController extends Controller
         $amount = (int) round($booking->fresh()->outstandingAmount());
         abort_if($amount <= 0, 409, 'Booking không còn số dư cần thanh toán.');
 
+        $routePrefix = $request->is('admin*') ? 'admin' : 'staff';
         $url = match($method) {
             'momo'    => $this->momo->createPaymentUrl($booking, $amount, 'checkout'),
             'zalopay' => $this->zalopay->createPaymentUrl($booking, $amount, 'checkout'),
             'vnpay'   => $this->vnpay->createPaymentUrl($booking, $amount, 'checkout'),
-            'vietqr'  => route('staff.bookings.vietqr', $booking->id),
+            'vietqr'  => route($routePrefix . '.bookings.vietqr', $booking->id),
             default   => null,
         };
 
-        if (!$url) {
-            return response()->json(['success' => false, 'message' => 'Phương thức không hợp lệ.']);
+        if (! $url) {
+            return response()->json(['success' => false, 'message' => 'Phương thức không hợp lệ.'], 422);
+        }
+
+        if (str_contains($url, '/payment/error/')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cổng thanh toán chưa được cấu hình hoặc tạm gián đoạn. Vui lòng chọn VietQR hoặc Tiền mặt.',
+            ], 422);
         }
 
         return response()->json(['success' => true, 'redirect' => $url]);
@@ -926,12 +945,13 @@ class PaymentController extends Controller
      */
     public function staffCheckStatus(int $bookingId): JsonResponse
     {
+        $routePrefix = request()->is('admin*') ? 'admin' : 'staff';
         $booking = Booking::with('rooms.roomType')->findOrFail($bookingId);
 
         if ($booking->status === 'completed' && $booking->payment_status === 'paid') {
             return response()->json([
                 'status'       => 'paid',
-                'redirect_url' => route('staff.bookings.checkout-success', $bookingId),
+                'redirect_url' => route($routePrefix . '.bookings.checkout-success', $bookingId),
             ]);
         }
 
@@ -940,13 +960,16 @@ class PaymentController extends Controller
         if ($transaction) {
             $pending = PaymentLog::where('booking_id', $booking->id)->where('gateway', 'vietqr')
                 ->where('purpose', 'checkout')->where('status', 'pending')->latest()->first();
-            if (!$pending || !$this->confirmCheckoutPayment($booking, 'vietqr', (string) $transaction['id'], (float) $pending->amount, $transaction)) {
-                return response()->json(['status' => 'conflict'], 409);
+            if (! $pending || ! $this->confirmCheckoutPayment($booking, 'vietqr', (string) $transaction['id'], (float) $pending->amount, $transaction)) {
+                return response()->json([
+                    'status' => 'conflict',
+                    'message' => 'Số tiền chuyển khoản chưa khớp với số dư hiện tại. Vui lòng tải lại để cập nhật số dư hoặc kiểm tra tại quầy.',
+                ], 409);
             }
 
             return response()->json([
                 'status'       => 'paid',
-                'redirect_url' => route('staff.bookings.checkout-success', $bookingId),
+                'redirect_url' => route($routePrefix . '.bookings.checkout-success', $bookingId),
             ]);
         }
 
@@ -962,19 +985,104 @@ class PaymentController extends Controller
         return view('payment.checkout_success', compact('booking'));
     }
     public function momoReturn(Request $request)
-{
-    $parts = explode('_', (string) $request->input('orderId', '0'));
-    $bookingId = (int) ($parts[0] ?? 0);
-    $purpose = ($parts[1] ?? 'deposit') === 'checkout' ? 'checkout' : 'deposit';
-    $booking = Booking::findOrFail($bookingId);
-    if ($purpose === 'checkout') {
-        return $booking->status === 'completed'
-            ? redirect()->route('staff.bookings.checkout-success', $bookingId)
-            : redirect()->route('staff.bookings');
+    {
+        $data = $request->all();
+        $parts = explode('_', (string) $request->input('orderId', '0'));
+        $bookingId = (int) ($parts[0] ?? 0);
+        $purpose = ($parts[1] ?? 'deposit') === 'checkout' ? 'checkout' : 'deposit';
+
+        if ($bookingId <= 0) {
+            return redirect()->route('home');
+        }
+
+        $booking = Booking::findOrFail($bookingId);
+
+        if ((string) $request->input('resultCode', '') === '0' && $this->momo->verifySignature($data)) {
+            $transId = trim((string) ($data['transId'] ?? ''));
+            $amount = isset($data['amount']) ? (float) $data['amount'] : null;
+            if ($transId !== '' && $amount !== null) {
+                if ($purpose === 'checkout' && $booking->status !== 'completed') {
+                    $this->confirmCheckoutPayment($booking, 'momo', $transId, $amount, $data);
+                } elseif ($purpose !== 'checkout' && ! $booking->isPaid() && $this->amountMatches((float) $booking->deposit_amount, $amount)) {
+                    $this->confirmPayment($booking, 'momo', $transId, $data);
+                }
+                $booking->refresh();
+            }
+        }
+
+        if ($purpose === 'checkout') {
+            return $this->checkoutReturnRedirect($booking, $request);
+        }
+        if ($booking->isPaid()) {
+            return redirect()->route('payment.success', $bookingId);
+        }
+
+        return redirect()->route('payment.error', $bookingId);
     }
-    if ($booking->isPaid()) {
-        return redirect()->route('payment.success', $bookingId);
+
+    public function zalopayReturn(Request $request)
+    {
+        $query = $request->query();
+        $appTransParts = explode('_', (string) ($query['apptransid'] ?? ''));
+        $signedBookingId = (int) ($appTransParts[1] ?? 0);
+        $queryBookingId = (int) $request->input('booking_id', 0);
+        if ($signedBookingId > 0 && $queryBookingId > 0 && $signedBookingId !== $queryBookingId) {
+            return redirect()->route('home')->with('error', 'Thông tin đơn đặt phòng từ cổng thanh toán không khớp.');
+        }
+        $bookingId = $signedBookingId > 0 ? $signedBookingId : $queryBookingId;
+        $signedPurposeTag = $appTransParts[2] ?? '';
+        if ($signedPurposeTag === 'co' || $signedPurposeTag === 'dp') {
+            $purpose = $signedPurposeTag === 'co' ? 'checkout' : 'deposit';
+        } else {
+            $purpose = ((string) $request->input('purpose', 'deposit')) === 'checkout' ? 'checkout' : 'deposit';
+        }
+
+        if ($bookingId <= 0) {
+            return redirect()->route('home');
+        }
+
+        $booking = Booking::findOrFail($bookingId);
+        if ($signedBookingId > 0 && (string) ($query['status'] ?? '') === '1' && $this->zalopay->verifyRedirectChecksum($query)) {
+            $transId = trim((string) ($query['apptransid'] ?? ''));
+            $amount = isset($query['amount']) ? (float) $query['amount'] : null;
+            if ($transId !== '' && $amount !== null) {
+                if ($purpose === 'checkout' && $booking->status !== 'completed') {
+                    $this->confirmCheckoutPayment($booking, 'zalopay', $transId, $amount, $query);
+                } elseif ($purpose !== 'checkout' && ! $booking->isPaid() && $this->amountMatches((float) $booking->deposit_amount, $amount)) {
+                    $this->confirmPayment($booking, 'zalopay', $transId, $query);
+                }
+                $booking->refresh();
+            }
+        }
+
+        if ($purpose === 'checkout') {
+            return $this->checkoutReturnRedirect($booking, $request);
+        }
+        if ($booking->isPaid()) {
+            return redirect()->route('payment.success', $bookingId);
+        }
+
+        return redirect()->route('payment.error', $bookingId);
     }
-    return redirect()->route('payment.error', $bookingId);
-}
+
+    private function checkoutReturnRedirect(Booking $booking, Request $request)
+    {
+        $isAdmin = (bool) (session('admin_user_id') || \Illuminate\Support\Facades\Auth::guard('admin')->check());
+        $prefix = $isAdmin ? 'admin' : 'staff';
+        $targetRoute = $booking->status === 'completed'
+            ? $prefix.'.bookings.checkout-success'
+            : $prefix.'.bookings';
+        $params = $booking->status === 'completed' ? [$booking->id] : [];
+
+        $portalContext = strtolower(trim((string) ($request->header('X-Portal-Context') ?: config('services.portal.context', ''))));
+        if ($portalContext === 'customer') {
+            $targetBase = rtrim(trim((string) config("services.portal.{$prefix}_url", '')), '/');
+            if ($targetBase !== '' && rtrim($request->getSchemeAndHttpHost(), '/') !== $targetBase) {
+                $relativePath = route($targetRoute, $params, false);
+                return redirect()->away($targetBase.$relativePath);
+            }
+        }
+
+        return redirect()->route($targetRoute, $params);
+    }
 }

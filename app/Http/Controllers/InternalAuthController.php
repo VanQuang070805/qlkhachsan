@@ -17,6 +17,9 @@ class InternalAuthController extends Controller
         if ($user && $user->role === 'receptionist') {
             return redirect($this->internalLandingRoute($user));
         }
+        if (session('error') === 'Vui lòng đăng nhập để tiếp tục.') {
+            session()->forget('error');
+        }
 
         return view('auth.internal_login', [
             'portal' => 'staff',
@@ -31,6 +34,9 @@ class InternalAuthController extends Controller
         $user = $this->currentInternalUser();
         if ($user && $user->role === 'admin') {
             return redirect($this->internalLandingRoute($user));
+        }
+        if (session('error') === 'Vui lòng đăng nhập để tiếp tục.') {
+            session()->forget('error');
         }
 
         return view('auth.internal_login', [

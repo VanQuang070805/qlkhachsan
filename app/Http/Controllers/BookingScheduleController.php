@@ -13,18 +13,39 @@ use Illuminate\View\View;
 
 class BookingScheduleController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
-        $filters = $request->validate([
+        $prefix = $request->routeIs('admin.*') ? 'admin' : 'staff';
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'q' => ['nullable', 'string', 'max:100'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'status' => ['nullable', 'in:pending,confirmed,checked_in,completed,cancelled'],
         ]);
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                throw new ValidationException($validator);
+            }
 
-        $from = $filters['from'] ?? now('Asia/Ho_Chi_Minh')->startOfMonth()->toDateString();
-        $to = $filters['to'] ?? now('Asia/Ho_Chi_Minh')->addMonths(2)->endOfMonth()->toDateString();
+            return redirect()->route($prefix.'.booking-calendar')
+                ->withErrors($validator)
+                ->with('error', $validator->errors()->first());
+        }
+        $filters = $validator->validated();
+
+        $from = $filters['from'] ?? null;
+        $to = $filters['to'] ?? null;
+        if ($from && ! $to) {
+            $to = \Carbon\Carbon::parse($from)->addMonths(2)->endOfMonth()->toDateString();
+        } elseif (! $from && $to) {
+            $from = \Carbon\Carbon::parse($to)->subMonths(2)->startOfMonth()->toDateString();
+        } else {
+            $from = $from ?? now('Asia/Ho_Chi_Minh')->startOfMonth()->toDateString();
+            $to = $to ?? now('Asia/Ho_Chi_Minh')->addMonths(2)->endOfMonth()->toDateString();
+        }
         $search = trim((string) ($filters['q'] ?? ''));
+
+        $createdColumn = (new Booking)->getCreatedAtColumn();
 
         $bookings = Booking::query()
             ->with(['rooms.roomType'])
@@ -44,8 +65,8 @@ class BookingScheduleController extends Controller
                         ->orWhereHas('rooms', fn ($roomQuery) => $roomQuery->where('room_number', 'like', "%{$search}%"));
                 });
             })
-            ->orderBy('check_in')
-            ->orderBy('id')
+            ->orderByDesc($createdColumn)
+            ->orderByDesc('id')
             ->paginate(24)
             ->withQueryString();
 
@@ -75,11 +96,18 @@ class BookingScheduleController extends Controller
 
         $rules = [
             'customer_name' => ['required', 'string', 'max:200'],
-            'customer_email' => ['required', 'email', 'max:200'],
+            'customer_email' => ['nullable', 'email', 'max:200'],
             'customer_phone' => ['required', 'regex:/^0[0-9]{9}$/'],
         ];
 
-        if (! $booking->isPaid()) {
+        $hasPendingOnlinePayment = $booking->paymentLogs()
+            ->where('status', 'pending')
+            ->whereIn('gateway', ['vietqr', 'momo', 'zalopay', 'vnpay'])
+            ->where('created_at', '>=', now()->subMinutes(Booking::PAYMENT_HOLD_MINUTES))
+            ->exists();
+        $isStructurallyLocked = $booking->isPaid() || $booking->successfulPaymentAmount() > 0 || $hasPendingOnlinePayment;
+
+        if (! $isStructurallyLocked) {
             $rules += [
                 'room_ids' => ['required', 'array', 'min:1', 'max:25'],
                 'room_ids.*' => ['integer', 'distinct', 'exists:rooms,id'],
@@ -92,17 +120,22 @@ class BookingScheduleController extends Controller
 
         $validated = $request->validate($rules);
 
-        DB::transaction(function () use ($booking, $validated): void {
+        DB::transaction(function () use ($booking, $validated, $isStructurallyLocked): void {
             $lockedBooking = Booking::query()->lockForUpdate()->findOrFail($booking->id);
             abort_unless(in_array($lockedBooking->status, ['pending', 'confirmed'], true), 409, 'Booking này vừa thay đổi trạng thái.');
 
             $lockedBooking->fill([
                 'customer_name' => $validated['customer_name'],
-                'customer_email' => $validated['customer_email'],
+                'customer_email' => (string) ($validated['customer_email'] ?? ''),
                 'customer_phone' => $validated['customer_phone'],
             ]);
 
-            if (! $lockedBooking->isPaid()) {
+            if (! $isStructurallyLocked && ! $lockedBooking->isPaid() && $lockedBooking->successfulPaymentAmount() <= 0) {
+                $nowVn = now('Asia/Ho_Chi_Minh');
+                if ($validated['check_in'] === $nowVn->toDateString() && $nowVn->hour >= 18) {
+                    throw ValidationException::withMessages(['check_in' => 'Sau 18:00 không thể dời ngày nhận phòng về hôm nay.']);
+                }
+
                 $rooms = Room::with('roomType')
                     ->whereIn('id', $validated['room_ids'])
                     ->orderBy('id')
@@ -113,9 +146,8 @@ class BookingScheduleController extends Controller
                 }
 
                 $reserved = Booking::reservedRoomIds($validated['check_in'], $validated['check_out'], $lockedBooking->id);
-                $currentRoomIds = $lockedBooking->rooms()->pluck('rooms.id');
                 $unavailable = $rooms->contains(fn (Room $room) => $reserved->contains($room->id)
-                    || (! $currentRoomIds->contains($room->id) && $room->status !== Room::STATUS_AVAILABLE));
+                    || ! $room->isBookableForCheckIn($validated['check_in']));
                 if ($unavailable) {
                     throw ValidationException::withMessages(['room_ids' => 'Một hoặc nhiều phòng không còn trống trong khoảng ngày đã chọn.']);
                 }
@@ -141,7 +173,7 @@ class BookingScheduleController extends Controller
                     'adult_count' => $validated['adult_count'],
                     'child_count' => $validated['child_count'],
                     'total_price' => $total,
-                    'deposit_amount' => round($total * 0.5),
+                    'deposit_amount' => $lockedBooking->payment_method === 'cash' ? 0 : round($total * 0.5),
                 ]);
                 $lockedBooking->rooms()->sync($rooms->pluck('id'));
             }
@@ -159,19 +191,33 @@ class BookingScheduleController extends Controller
         DB::transaction(function () use ($booking, $reason): void {
             $lockedBooking = Booking::query()->lockForUpdate()->findOrFail($booking->id);
             abort_unless(in_array($lockedBooking->status, ['pending', 'confirmed'], true), 409, 'Booking này không thể hủy.');
+            abort_if(
+                $lockedBooking->isPaid() || $lockedBooking->successfulPaymentAmount() > 0,
+                409,
+                'Booking đã thanh toán không thể xóa hoặc hủy trực tiếp tại đây. Khách hàng cần thực hiện hủy phòng kèm thông tin hoàn tiền theo chính sách.'
+            );
 
-            $refundAmount = $lockedBooking->isRefundEligible()
-                ? min((float) $lockedBooking->total_price, $lockedBooking->successfulPaymentAmount())
-                : 0;
             $lockedBooking->update([
                 'status' => 'cancelled',
                 'cancelled_at' => now('Asia/Ho_Chi_Minh'),
-                'cancellation_reason' => $reason ?: 'Nhân viên hủy từ lịch đặt phòng.',
-                'refund_status' => $refundAmount > 0 ? 'eligible' : 'none',
-                'refund_amount' => $refundAmount,
+                'cancellation_reason' => $reason ?: 'Nhân viên hủy đặt chỗ chưa thanh toán từ lịch đặt phòng.',
+                'refund_status' => 'none',
+                'refund_amount' => 0,
             ]);
         });
 
-        return redirect()->route('staff.booking-calendar')->with('success', "Đã hủy booking #{$booking->id}; lịch sử vẫn được lưu.");
+        $freshBooking = Booking::with(['rooms.roomType', 'user', 'paymentLogs'])->find($booking->id);
+        $recipientEmail = trim((string) ($freshBooking?->customer_email ?: $freshBooking?->user?->email ?: ''));
+        if ($freshBooking && $recipientEmail !== '') {
+            try {
+                \Illuminate\Support\Facades\Mail::to($recipientEmail)->send(new \App\Mail\BookingCancelledMail($freshBooking));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        $prefix = $request->is('admin*') ? 'admin' : 'staff';
+
+        return redirect()->route($prefix.'.booking-calendar')->with('success', "Đã hủy booking #{$booking->id}; lịch sử vẫn được lưu.");
     }
 }

@@ -30,9 +30,10 @@
             </div>
         </div>
 
-        @if(session('error') || !empty($error))
+        @if(session('error') || !empty($error) || $errors->hasAny(['check_in', 'check_out', 'room_ids', 'room_ids.*']))
         <div class="alert alert-danger rounded-4 border-danger-subtle shadow-xs mb-4" role="alert">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i> {{ session('error') ?? $error }}
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            {{ session('error') ?? $error ?? $errors->first('check_in') ?: $errors->first('check_out') ?: $errors->first('room_ids') ?: $errors->first('room_ids.*') }}
         </div>
         @endif
 
@@ -58,6 +59,9 @@
                         @csrf
 
                         {{-- Hidden inputs --}}
+                        @if(!empty($editingBooking?->id))
+                        <input type="hidden" name="booking_id" value="{{ (int) $editingBooking->id }}">
+                        @endif
                         @foreach($roomIds as $rid)
                         <input type="hidden" name="room_ids[]" value="{{ (int)$rid }}">
                         @endforeach
@@ -75,7 +79,7 @@
                             <div class="aeth-input-wrap">
                                 <i class="bi bi-person aeth-input-icon"></i>
                                 <input type="text" name="customer_name" id="customerName" class="aeth-input"
-                                       value="{{ old('customer_name', $user->fullname ?? session('user.fullname', '')) }}"
+                                       value="{{ old('customer_name', $editingBooking?->customer_name ?? $user->fullname ?? session('user.fullname', '')) }}"
                                        placeholder="Ví dụ: Nguyễn Hoàng Minh" required>
                             </div>
                             @error('customer_name')
@@ -92,7 +96,7 @@
                                 <div class="aeth-input-wrap">
                                     <i class="bi bi-envelope aeth-input-icon"></i>
                                     <input type="email" name="customer_email" id="customerEmail" class="aeth-input"
-                                           value="{{ old('customer_email', $user->email ?? session('user.email', '')) }}"
+                                           value="{{ old('customer_email', $editingBooking?->customer_email ?? $user->email ?? session('user.email', '')) }}"
                                            placeholder="hoangminh.arch@icloud.com" required>
                                 </div>
                                 @error('customer_email')
@@ -110,7 +114,7 @@
                                         <span>+84</span>
                                     </div>
                                     <input type="tel" name="customer_phone" id="customerPhone" class="aeth-input aeth-input--phone" inputmode="numeric" pattern="0[0-9]{9}" data-digits-only
-                                           value="{{ old('customer_phone', $user->phone ?? session('user.phone', '')) }}"
+                                           value="{{ old('customer_phone', $editingBooking?->customer_phone ?? $user->phone ?? session('user.phone', '')) }}"
                                            placeholder="0918849283" maxlength="10" required>
                                 </div>
                                 @error('customer_phone')
@@ -264,7 +268,6 @@
                         {{-- Nút Tiếp tục đến thanh toán (Hiển thị thống nhất trên cả Mobile, Tablet & Desktop) --}}
                         <div class="mt-4 pt-1">
                             <button type="submit" form="bookingForm" class="aeth-btn-primary" id="btnSubmitStep1"
-                                onclick="document.getElementById('bookingForm').requestSubmit ? document.getElementById('bookingForm').requestSubmit() : document.getElementById('bookingForm').submit()"
                                 style="height: 52px; font-size: 15.5px; font-weight: 600; border-radius: 999px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
                                 <span>Tiếp tục đến thanh toán</span>
                                 <i class="bi bi-arrow-right" aria-hidden="true"></i>

@@ -17,7 +17,19 @@
         Trải nghiệm thực tế của quý khách là thước đo quý giá nhất giúp đội ngũ Rosaliza Hotel hoàn thiện chất lượng phục vụ mỗi ngày. Kính mời quý khách dành ít phút chia sẻ đánh giá cho hạng phòng đã lưu trú:
     </p>
 
+    @php
+        $portalContext = strtolower(trim((string) config('services.portal.context', 'all')));
+        $configuredCustomerUrl = rtrim(trim((string) config('services.portal.customer_url', '')), '/');
+        $useCustomerPortalBase = $configuredCustomerUrl !== ''
+            && ($portalContext !== 'all' || $configuredCustomerUrl !== 'http://localhost:18080' || trim((string) request()->header('X-Portal-Context', '')) !== '');
+    @endphp
+
     @foreach ($roomTypes as $type)
+        @php
+            $reviewUrl = $useCustomerPortalBase
+                ? $configuredCustomerUrl . route('reviews.create', ['booking_id' => $booking->id, 'room_type_id' => $type->id], false)
+                : route('reviews.create', ['booking_id' => $booking->id, 'room_type_id' => $type->id]);
+        @endphp
         <div style="background-color:#FAF9F6; border:1px solid #E6E1D6; border-radius:14px; padding:20px; margin:0 0 14px 0; text-align:center;">
             <p style="margin:0 0 6px 0; font-family:'Playfair Display', Georgia, serif; font-size:17px; font-weight:700; color:#141413;">
                 {{ $type->type_name ?? $type->name }}
@@ -25,7 +37,7 @@
             <p style="margin:0 0 14px 0; font-size:13px; color:#57534E;">
                 Đánh giá trực tiếp từ kỳ nghỉ đã hoàn tất #{{ $booking->id }}
             </p>
-            <a href="{{ route('reviews.create', ['booking_id' => $booking->id, 'room_type_id' => $type->id]) }}"
+            <a href="{{ $reviewUrl }}"
                style="display:inline-block; background-color:#141413; color:#FAF9F6; padding:11px 24px; text-decoration:none; border-radius:999px; font-weight:600; font-size:13px; border:1px solid #B89C72;">
                 Gửi đánh giá kỳ lưu trú
             </a>

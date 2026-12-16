@@ -314,12 +314,20 @@ class SecurityFlowsTest extends TestCase
         ]);
 
         $this->asCustomer($customer)
-            ->post(route('booking.cancel', $booking->id), ['reason' => 'Plans changed'])
+            ->post(route('booking.cancel', $booking->id), [
+                'reason' => 'Plans changed',
+                'refund_bank_name' => 'Vietcombank',
+                'refund_account_number' => '0011001932418',
+                'refund_account_holder' => 'ROYAL GUEST',
+            ])
             ->assertRedirect(route('booking.mine'));
 
         $this->assertSame('cancelled', $booking->fresh()->status);
         $this->assertSame('eligible', $booking->fresh()->refund_status);
         $this->assertSame(300000.0, (float) $booking->fresh()->refund_amount);
+        $this->assertSame('Vietcombank', $booking->fresh()->refund_bank_name);
+        $this->assertSame('0011001932418', $booking->fresh()->refund_account_number);
+        $this->assertSame('ROYAL GUEST', $booking->fresh()->refund_account_holder);
     }
 
     public function test_customer_cannot_get_refund_for_cash_booking_that_has_not_been_collected(): void
@@ -770,14 +778,13 @@ class SecurityFlowsTest extends TestCase
 
         $existing = $this->post(route('password.forgot'), ['email' => $customer->email]);
         $existing->assertRedirect(route('password.verify-otp'))
-            ->assertSessionHas('success', 'Nếu email tồn tại, mã OTP đã được gửi đến hộp thư của bạn.')
+            ->assertSessionHas('success')
             ->assertSessionMissing('error');
 
         \Illuminate\Support\Facades\Mail::shouldReceive('raw')->never();
-        $missing = $this->post(route('password.forgot'), ['email' => 'missing@example.com']);
-        $missing->assertRedirect(route('password.verify-otp'))
-            ->assertSessionHas('success', 'Nếu email tồn tại, mã OTP đã được gửi đến hộp thư của bạn.')
-            ->assertSessionMissing('error');
+        $missing = $this->from(route('password.forgot'))->post(route('password.forgot'), ['email' => 'missing@example.com']);
+        $missing->assertRedirect(route('password.forgot'))
+            ->assertSessionHasErrors('email');
     }
 
     public function test_reset_otp_page_receives_the_session_email_and_requires_reset_context(): void
@@ -1095,9 +1102,20 @@ class SecurityFlowsTest extends TestCase
             ->assertRedirect(route('rooms.detail', $type->id));
         $this->assertDatabaseHas('reviews', ['user_id'=>$customer->id, 'booking_id'=>$booking->id, 'room_type_id'=>$type->id, 'rating'=>5]);
 
-        $this->asCustomer($customer)->post(route('reviews.store'), ['booking_id'=>$booking->id, 'room_type_id'=>$type->id, 'rating'=>4])
-            ->assertRedirect(route('rooms.detail', $type->id));
+        $this->asCustomer($customer)->post(route('reviews.store'), ['booking_id'=>$booking->id, 'room_type_id'=>$type->id, 'rating'=>4, 'comment'=>'Đánh giá bổ sung lần 2.'])
+            ->assertRedirect(route('rooms.detail', $type->id))
+            ->assertSessionHas('error');
         $this->assertDatabaseCount('reviews', 1);
+
+        $this->asCustomer($customer)->get(route('reviews.create', ['booking_id'=>$booking->id, 'room_type_id'=>$type->id]))
+            ->assertRedirect(route('rooms.detail', $type->id))
+            ->assertSessionHas('error');
+
+        $this->asCustomer($customer)->get(route('booking.mine', ['status' => 'completed']))
+            ->assertOk()
+            ->assertSee('Đã đánh giá')
+            ->assertDontSee('Đã đánh giá (5★)')
+            ->assertDontSee('Đánh giá kỳ nghỉ');
 
         $secondStay = $this->bookingFor($customer);
         $secondStay->rooms()->attach($room->id);

@@ -8,12 +8,17 @@
     $children = (int)($children ?? 0);
     $initialNights = max(1, \Carbon\Carbon::parse($checkIn)->diffInDays($checkOut));
     $initialEstimate = (float) $room->price * $initialNights;
-    $availableRoomsCount = $allRoomsOfType->where('is_booked', false)->where('status', 'available')->count();
+    $availableRoomsCount = $allRoomsOfType->filter(fn ($item) => ! $item->is_booked && $item->isBookableForCheckIn($checkIn))->count();
     $maxCapacity = (int) $room->max_guests;
     $maxAdults = (int) $room->max_adults;
     $maxChildren = (int) $room->max_children;
     $isInsufficient = ($adults + $children) > $maxCapacity || $adults > $maxAdults || ($children > 0 && $children > $maxChildren);
-    $roomsNeeded = $isInsufficient ? (int)ceil(($adults + $children) / max($maxCapacity, 1)) : 1;
+    $roomsNeeded = max(
+        1,
+        (int) ceil($adults / max($maxAdults, 1)),
+        $children > 0 ? (int) ceil($children / max($maxChildren, 1)) : 1,
+        (int) ceil(($adults + $children) / max($maxCapacity, 1))
+    );
     $multiRoomMode = $roomsNeeded > 1;
 
     $heroPhoto = $room->image_url;
@@ -125,7 +130,7 @@
             <div class="aeth-top-badges">
                 <div class="aeth-badge-urgency">
                     <i class="bi bi-door-open" aria-hidden="true"></i>
-                    <span>{{ $availableRoomsCount }} phòng còn khả dụng</span>
+                    <span id="availableRoomsCountLabel">{{ $availableRoomsCount }} phòng còn khả dụng</span>
                 </div>
                 <div class="aeth-badge-rating">
                     <i class="bi bi-star-fill" aria-hidden="true"></i>
@@ -176,7 +181,7 @@
             <div class="aeth-spec-card">
                 <div class="aeth-spec-icon-box"><i class="bi bi-door-open"></i></div>
                 <div class="aeth-spec-text">
-                    <strong>{{ $availableRoomsCount }}</strong>
+                    <strong id="specAvailableRoomsCount">{{ $availableRoomsCount }}</strong>
                     <span>Phòng khả dụng</span>
                 </div>
             </div>
@@ -232,12 +237,16 @@
                                     {{ $rev->created_at ? $rev->created_at->format('d/m/Y') : 'Khách đã lưu trú' }}
                                 </span>
                             </div>
-                            <p class="aeth-review-quote">"{{ $rev->comment }}"</p>
-                            <div class="aeth-review-author">
-                                <div class="aeth-author-avatar">
+                            @if(filled($rev->comment))
+                                <p class="aeth-review-quote" style="overflow-wrap: anywhere; word-break: break-word;">"{{ $rev->comment }}"</p>
+                            @else
+                                <p class="aeth-review-quote text-muted" style="font-style: italic; overflow-wrap: anywhere;">Khách hàng chấm {{ $rev->rating }}/5 sao cho trải nghiệm lưu trú.</p>
+                            @endif
+                            <div class="aeth-review-author" style="min-width: 0;">
+                                <div class="aeth-author-avatar" style="flex-shrink: 0;">
                                     {{ strtoupper(mb_substr($rev->user->fullname ?? $rev->user->username ?? 'K', 0, 2)) }}
                                 </div>
-                                <span class="aeth-author-name">{{ $rev->user->fullname ?? $rev->user->username ?? 'Khách nghỉ dưỡng' }}</span>
+                                <span class="aeth-author-name" style="overflow-wrap: anywhere; word-break: break-word;">{{ $rev->user->fullname ?? $rev->user->username ?? 'Khách nghỉ dưỡng' }}</span>
                             </div>
                         </div>
                         @endforeach
@@ -339,17 +348,19 @@
                                     <div class="floor-rooms-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px;">
                                         @foreach($fRooms as $r)
                                         @php
-                                            $taken = $r->is_booked || $r->status !== 'available';
+                                            $isBookable = $r->isBookableForCheckIn($checkIn);
+                                            $taken = $r->is_booked || ! $isBookable;
                                         @endphp
                                         <button type="button"
                                             class="aeth-room-pill btn {{ $taken ? 'btn-light disabled' : 'btn-outline-primary' }}"
                                             data-room-id="{{ $r->id }}"
                                             data-room-number="{{ $r->room_number }}"
                                             data-floor="{{ $r->floor }}"
-                                            data-room-status="{{ $r->is_booked ? 'reserved' : $r->status }}"
+                                            data-room-status="{{ $r->is_booked ? 'reserved' : ($isBookable ? 'available' : $r->status) }}"
                                             data-is-booked="{{ $taken ? 'true' : 'false' }}"
                                             aria-pressed="false"
-                                            @if($taken) disabled aria-disabled="true" @else aria-disabled="false" onclick="toggleRoom(this)" @endif
+                                            onclick="toggleRoom(this)"
+                                            @if($taken) disabled aria-disabled="true" @else aria-disabled="false" @endif
                                             style="border-radius: 10px; padding: 7px 8px; font-weight: 600; font-size: 13px; min-height: 38px; display: flex; align-items: center; justify-content: center; width: 100%;">
                                             <span>P.{{ $r->room_number }}</span>
                                         </button>
@@ -538,7 +549,25 @@ async function refreshAvailability() {
             headers: { Accept: 'application/json' },
             cache: 'no-store',
         });
-        if (!response.ok || requestId !== availabilityRequestId) return;
+        if (!response.ok || requestId !== availabilityRequestId) {
+            if (requestId === availabilityRequestId && response.status === 422) {
+                const payload = await response.json().catch(() => ({}));
+                const firstErr = payload?.message
+                    || Object.values(payload?.errors || {}).flat()[0]
+                    || 'Khoảng ngày lưu trú không hợp lệ (tối đa 30 đêm trong 365 ngày tới).';
+                const errEl = document.getElementById('capacityErrorMsg');
+                const bookButton = document.getElementById('btnBook');
+                if (errEl) {
+                    errEl.textContent = firstErr;
+                    errEl.classList.remove('d-none');
+                }
+                if (bookButton) {
+                    bookButton.disabled = true;
+                    bookButton.setAttribute('aria-disabled', 'true');
+                }
+            }
+            return;
+        }
         const data = await response.json();
         const nightlyPrice = Number(data.nightly_price);
         if (Number.isFinite(nightlyPrice) && nightlyPrice >= 0) {
@@ -554,6 +583,7 @@ async function refreshAvailability() {
         }
         const states = new Map((data.rooms || []).map(room => [String(room.id), room]));
         const freeByFloor = new Map();
+        let availableCount = 0;
 
         document.querySelectorAll('.aeth-room-pill').forEach(button => {
             const state = states.get(String(button.dataset.roomId));
@@ -572,10 +602,20 @@ async function refreshAvailability() {
             button.classList.toggle('btn-outline-primary', available && !selectedRooms.has(button.dataset.roomId));
             button.classList.toggle('btn-primary', available && selectedRooms.has(button.dataset.roomId));
             if (available) {
+                availableCount += 1;
                 const floor = button.dataset.floor;
                 freeByFloor.set(floor, (freeByFloor.get(floor) || 0) + 1);
             }
         });
+
+        const availCountEl = document.getElementById('availableRoomsCountLabel');
+        if (availCountEl) {
+            availCountEl.textContent = `${availableCount} phòng còn khả dụng`;
+        }
+        const specAvailEl = document.getElementById('specAvailableRoomsCount');
+        if (specAvailEl) {
+            specAvailEl.textContent = String(availableCount);
+        }
 
         recalcTotals();
     } catch (error) {

@@ -46,6 +46,31 @@ class Room extends Model
         return $this->status === self::STATUS_AVAILABLE;
     }
 
+    /**
+     * Trạng thái vật lý hôm nay (occupied / cleaning / overdue) chỉ chặn nhận phòng ngay trong ngày hôm nay.
+     * Với ngày nhận phòng ở tương lai (> hôm nay), chỉ trạng thái bảo trì (maintenance) mới chặn đặt phòng;
+     * trùng lịch theo ngày được kiểm soát bởi Booking::reservedRoomIds($checkIn, $checkOut).
+     */
+    public function isBookableForCheckIn(string $checkIn): bool
+    {
+        $today = now('Asia/Ho_Chi_Minh')->toDateString();
+        if ($checkIn > $today) {
+            return $this->status !== self::STATUS_MAINTENANCE;
+        }
+
+        return $this->status === self::STATUS_AVAILABLE;
+    }
+
+    public function scopeBookableForCheckIn($query, string $checkIn)
+    {
+        $today = now('Asia/Ho_Chi_Minh')->toDateString();
+        if ($checkIn > $today) {
+            return $query->where('status', '!=', self::STATUS_MAINTENANCE);
+        }
+
+        return $query->where('status', self::STATUS_AVAILABLE);
+    }
+
     public function galleryImagePaths(): array
     {
         $paths = Storage::disk('public')->files('room-galleries/'.$this->getKey());

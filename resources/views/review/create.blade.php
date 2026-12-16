@@ -10,7 +10,7 @@
 .review-wrapper {
     max-width: 760px;
     margin: 0 auto;
-    padding: calc(64px + env(safe-area-inset-top, 0px)) 20px 80px;
+    padding: 16px 20px 80px;
 }
 
 .review-breadcrumb {
@@ -67,7 +67,7 @@
 }
 
 .review-hero h1 em {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-style: normal;
     font-weight: 600;
     color: #84632b;
@@ -436,7 +436,7 @@
             {{-- Room Summary Banner --}}
             <div class="review-room-banner">
                 @php
-                    $roomImg = !empty($roomType->image) ? asset($roomType->image) : asset('images/rooms/deluxe-room.jpg');
+                    $roomImg = $roomType->image_url ?? asset('images/rooms/default.jpg');
                 @endphp
                 <img src="{{ $roomImg }}" alt="{{ $roomType->type_name }}" class="review-room-thumb">
                 <div class="review-room-meta">

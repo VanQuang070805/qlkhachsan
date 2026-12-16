@@ -25,14 +25,18 @@
 @source '../**/*.js';
 
 @theme {
-    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
 /* Clean subtle focus treatment shared by every customer and auth interaction. */
-:is(.client-shell, .auth-shell) :is(a, button, input, select, textarea, summary, [tabindex]):is(:focus, :focus-visible) {
+:is(.client-shell, .auth-shell) :is(a, button, input, select, textarea, summary, [tabindex]):focus:not(:focus-visible) {
     outline: none !important;
     box-shadow: none !important;
+}
+:is(.client-shell, .auth-shell) :is(a, button, summary, [tabindex]):focus-visible {
+    outline: 2px solid #181715 !important;
+    outline-offset: 2px !important;
 }
 
 :is(.client-shell, .auth-shell) :is(input, select, textarea, .form-control, .form-select):is(:focus, :focus-visible) {

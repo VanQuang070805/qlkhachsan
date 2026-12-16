@@ -22,8 +22,13 @@ const panel = ref(null);
 const input = ref(null);
 const pageZoomed = ref(false);
 const isMinimized = ref(false);
+const cooldownSeconds = ref(0);
 
 let controller = null;
+let cooldownTimer = null;
+let lastSentContent = '';
+let lastSentAt = 0;
+let recentSendTimestamps = [];
 let followLatest = true;
 let internalNavPending = false;
 let leavingSite = false;
@@ -139,6 +144,7 @@ function persist() {
                 userKey: userKey.value,
                 open: open.value,
                 messages: messages.value
+                    .filter((item) => String(item.content || '').trim() !== '')
                     .slice(-12)
                     .map(({ role, content, sentAt, status }) => ({ role, content, sentAt, status })),
             })
@@ -146,6 +152,41 @@ function persist() {
     } catch {
         // Ignore storage quota errors.
     }
+}
+
+function readCookie(name) {
+    const match = document.cookie.match(new RegExp('(?:^|;\\s*)' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=([^;]*)'));
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
+function buildCsrfHeaders() {
+    const metaToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const xsrfCookie = readCookie('XSRF-TOKEN');
+    const headers = {};
+    if (metaToken) headers['X-CSRF-TOKEN'] = metaToken;
+    if (xsrfCookie) headers['X-XSRF-TOKEN'] = xsrfCookie;
+    return headers;
+}
+
+async function refreshCsrfToken() {
+    try {
+        const res = await fetch(window.location.pathname || '/', {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+        });
+        if (!res.ok) return false;
+        const html = await res.text();
+        const match = html.match(/<meta\s+name=["']csrf-token["']\s+content=["']([^"']+)["']/i);
+        if (match && match[1]) {
+            const metaEl = document.querySelector('meta[name="csrf-token"]');
+            if (metaEl) metaEl.setAttribute('content', match[1]);
+            return true;
+        }
+    } catch {
+        // Ignore refresh error.
+    }
+    return false;
 }
 
 function markInternalNavigation() {
@@ -278,19 +319,61 @@ function keydown(event) {
     }
 }
 
+function startCooldown(seconds = 1) {
+    clearInterval(cooldownTimer);
+    cooldownSeconds.value = Math.max(0, Math.ceil(seconds));
+    if (cooldownSeconds.value <= 0) return;
+    cooldownTimer = setInterval(() => {
+        if (cooldownSeconds.value <= 1) {
+            cooldownSeconds.value = 0;
+            clearInterval(cooldownTimer);
+            cooldownTimer = null;
+        } else {
+            cooldownSeconds.value -= 1;
+        }
+    }, 1000);
+}
+
 async function send(prompt) {
     if (typeof prompt === 'string') draft.value = prompt;
     const content = draft.value.trim();
-    if (!content || pending.value) return;
+    if (!content || pending.value || cooldownSeconds.value > 0) return;
+
+    const now = Date.now();
+    const normalizedContent = content.toLowerCase().replace(/\s+/g, ' ');
+    if (normalizedContent === lastSentContent && now - lastSentAt < 10000) {
+        draft.value = '';
+        if (input.value) input.value.style.height = 'auto';
+        messages.value.push(
+            message('assistant', 'Bạn vừa gửi câu hỏi này rồi. Vui lòng đợi vài giây hoặc đặt câu hỏi khác nhé.')
+        );
+        startCooldown(5);
+        await scrollToLatest(true);
+        return;
+    }
+
+    recentSendTimestamps = recentSendTimestamps.filter((ts) => now - ts < 15000);
+    recentSendTimestamps.push(now);
+    if (recentSendTimestamps.length > 5) {
+        startCooldown(15);
+        messages.value.push(
+            message('assistant', 'Bạn đang gửi tin nhắn quá nhanh. Hộp thoại tạm khóa 15 giây để chống spam.')
+        );
+        await scrollToLatest(true);
+        return;
+    }
+
+    lastSentContent = normalizedContent;
+    lastSentAt = now;
 
     messages.value.push(message('user', content));
     const priorMessages = messages.value
         .slice(0, -1)
-        .filter((item) => item.role === 'user' || item.role === 'assistant');
+        .filter((item) => (item.role === 'user' || item.role === 'assistant') && String(item.content || '').trim() !== '');
     const history = priorMessages.some((item) => item.role === 'user')
         ? priorMessages.slice(-8).map((item) => ({
               role: item.role,
-              content: String(item.content || '').slice(0, 1000),
+              content: String(item.content || '').trim().slice(0, 1000),
           }))
         : [];
     const pageContext = collectPageContext();
@@ -311,21 +394,85 @@ async function send(prompt) {
     if (userIndex >= 0) messages.value[userIndex].status = 'Đã đọc';
     let completed = false;
     let failureText = '';
+    let csrfRefreshed = false;
+    const jsonFallbackEndpoint = props.endpoint.replace(/\/stream\/?$/, '/api');
+
     try {
         for (let attempt = 0; attempt < 2 && !completed; attempt++) {
-            if (attempt) await new Promise((resolve) => setTimeout(resolve, 400));
+            if (attempt) await new Promise((resolve) => setTimeout(resolve, 600));
             try {
-                const response = await fetch(props.endpoint, {
+                // On retry (attempt 1), use JSON /chatbot/api fallback in case proxy/QUIC interrupted SSE streaming
+                const useJsonFallback = attempt > 0 && jsonFallbackEndpoint !== props.endpoint;
+                const targetUrl = useJsonFallback ? jsonFallbackEndpoint : props.endpoint;
+                const response = await fetch(targetUrl, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     signal: controller.signal,
                     headers: {
                         'Content-Type': 'application/json',
-                        Accept: 'text/event-stream',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                        Accept: useJsonFallback ? 'application/json' : 'text/event-stream, application/json',
+                        ...buildCsrfHeaders(),
                     },
                     body: JSON.stringify({ message: content, history, page_context: pageContext }),
                 });
-                if (!response.ok || !response.body) throw new Error('Request failed');
+
+                if (response.status === 419 && !csrfRefreshed) {
+                    csrfRefreshed = true;
+                    const okRefresh = await refreshCsrfToken();
+                    if (okRefresh) {
+                        attempt -= 1;
+                        continue;
+                    }
+                }
+
+                if (response.status === 429) {
+                    let rateMsg = 'Bạn đang gửi tin nhắn quá nhanh. Vui lòng đợi 15 giây trước khi gửi tiếp nhé.';
+                    try {
+                        const errJson = await response.json();
+                        if (errJson?.message || errJson?.reply) {
+                            rateMsg = errJson.message || errJson.reply;
+                        }
+                    } catch {
+                        // Use default 429 message.
+                    }
+                    assistant.content = rateMsg;
+                    typing.value = false;
+                    completed = true;
+                    startCooldown(15);
+                    break;
+                }
+
+                const contentType = (response.headers.get('content-type') || '').toLowerCase();
+                if (!response.ok) {
+                    try {
+                        const errData = await response.json();
+                        if (errData?.message || errData?.reply) {
+                            failureText = errData.message || errData.reply;
+                        }
+                    } catch {
+                        // Ignore non-JSON error body.
+                    }
+                    throw new Error(failureText || 'Request failed');
+                }
+
+                if (contentType.includes('application/json')) {
+                    const payload = await response.json();
+                    if (payload?.reply) {
+                        assistant.content = String(payload.reply);
+                        typing.value = false;
+                        completed = true;
+                        break;
+                    }
+                    if (payload?.message) {
+                        failureText = String(payload.message);
+                    }
+                    throw new Error(failureText || 'Empty JSON reply');
+                }
+
+                if (!contentType.includes('text/event-stream') || !response.body) {
+                    throw new Error('Unexpected stream content-type');
+                }
+
                 assistant.content = '';
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
@@ -371,7 +518,7 @@ async function send(prompt) {
                 }
             } catch (error) {
                 if (error.name === 'AbortError') throw error;
-                failureText = 'Kết nối đang gián đoạn.';
+                if (!failureText) failureText = 'Kết nối đang gián đoạn.';
             }
             if (!completed && attempt === 0) failureText = '';
         }
@@ -391,6 +538,9 @@ async function send(prompt) {
         pending.value = false;
         typing.value = false;
         controller = null;
+        if (cooldownSeconds.value <= 0) {
+            startCooldown(1);
+        }
         await scrollToLatest();
         input.value?.focus();
     }
@@ -540,6 +690,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     controller?.abort();
     clearTimeout(petTimer);
+    clearInterval(cooldownTimer);
     document.removeEventListener('keydown', escapeClose);
     document.removeEventListener('click', handleDocumentClick, true);
     document.removeEventListener('submit', handleDocumentSubmit, true);
@@ -649,7 +800,13 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="messages.length <= 1" class="royal-chat__suggestions" aria-label="Câu hỏi gợi ý">
-            <button v-for="suggestion in suggestions" :key="suggestion[0]" type="button" @click="send(suggestion[1])">
+            <button
+                v-for="suggestion in suggestions"
+                :key="suggestion[0]"
+                type="button"
+                :disabled="pending || cooldownSeconds > 0"
+                @click="send(suggestion[1])"
+            >
                 {{ suggestion[0] }}
             </button>
         </div>
@@ -662,7 +819,12 @@ onBeforeUnmount(() => {
                 v-model="draft"
                 rows="1"
                 maxlength="1000"
-                placeholder="Hỏi về kỳ nghỉ của bạn…"
+                :disabled="pending || cooldownSeconds > 5"
+                :placeholder="
+                    cooldownSeconds > 5
+                        ? `Tạm khóa chống spam (${cooldownSeconds}s)...`
+                        : 'Hỏi về kỳ nghỉ của bạn…'
+                "
                 required
                 @input="
                     resizeInput();
@@ -670,7 +832,13 @@ onBeforeUnmount(() => {
                 "
                 @keydown="keydown"
             ></textarea>
-            <button type="submit" aria-label="Gửi câu hỏi" :disabled="pending"><span aria-hidden="true">↑</span></button>
+            <button
+                type="submit"
+                :aria-label="cooldownSeconds > 0 ? `Đợi ${cooldownSeconds} giây` : 'Gửi câu hỏi'"
+                :disabled="pending || cooldownSeconds > 0"
+            >
+                <span aria-hidden="true">{{ cooldownSeconds > 0 ? `${cooldownSeconds}s` : '↑' }}</span>
+            </button>
         </form>
         <p class="royal-chat__privacy">Không chia sẻ mật khẩu, mã OTP hoặc thông tin thẻ</p>
     </div>
