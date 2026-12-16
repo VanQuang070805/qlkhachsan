@@ -70,7 +70,18 @@ class UserController extends Controller
             'phone' => ['nullable', 'regex:/^[0-9]{7,15}$/'],
             'role' => ['required', 'string', Rule::in($roles->keys()->all())],
         ], [
+            'fullname.required' => 'Vui lòng nhập họ và tên.',
+            'username.required' => 'Vui lòng nhập tên đăng nhập.',
+            'username.unique' => 'Tên đăng nhập này đã tồn tại trong hệ thống (bao gồm tài khoản đã ngừng hoạt động).',
+            'email.required' => 'Vui lòng nhập email.',
+            'email.email' => 'Email chưa đúng định dạng.',
+            'email.unique' => 'Email này đã được sử dụng bởi tài khoản khác.',
+            'password.required' => 'Vui lòng nhập mật khẩu.',
+            'password.min' => 'Mật khẩu phải có tối thiểu 6 ký tự.',
+            'password.confirmed' => 'Mật khẩu xác nhận không khớp.',
             'phone.regex' => 'Số điện thoại chỉ được chứa 7–15 chữ số.',
+            'role.required' => 'Vui lòng chọn vai trò.',
+            'role.in' => 'Vai trò được chọn không hợp lệ.',
         ]);
 
         $assignedRole = $roles->get($validated['role']);
@@ -138,7 +149,17 @@ class UserController extends Controller
             'phone' => ['nullable', 'regex:/^[0-9]{7,15}$/'],
             'role' => ['required', 'string', Rule::in($allowedRoles)],
         ], [
+            'fullname.required' => 'Vui lòng nhập họ và tên.',
+            'username.required' => 'Vui lòng nhập tên đăng nhập.',
+            'username.unique' => 'Tên đăng nhập này đã tồn tại trong hệ thống.',
+            'email.required' => 'Vui lòng nhập email.',
+            'email.email' => 'Email chưa đúng định dạng.',
+            'email.unique' => 'Email này đã được sử dụng bởi tài khoản khác.',
+            'password.min' => 'Mật khẩu mới phải có tối thiểu 6 ký tự.',
+            'password.confirmed' => 'Mật khẩu xác nhận không khớp.',
             'phone.regex' => 'Số điện thoại chỉ được chứa 7–15 chữ số.',
+            'role.required' => 'Vui lòng chọn vai trò.',
+            'role.in' => 'Vai trò được chọn không hợp lệ.',
         ]);
 
         $assignedRole = Role::where('slug', $validated['role'])->firstOrFail();
@@ -153,7 +174,8 @@ class UserController extends Controller
             'role_id' => $assignedRole->id,
         ];
 
-        $roleChanged = (int) $user->role_id !== (int) $assignedRole->id || $user->role !== $accessRole;
+        $currentEffectiveRoleId = (int) ($user->role_id ?: Role::where('slug', $user->role)->value('id'));
+        $roleChanged = $currentEffectiveRoleId !== (int) $assignedRole->id || $user->role !== $accessRole;
         $passwordChanged = ! empty($validated['password']);
         $credentialsChanged = $passwordChanged || $roleChanged;
         if ($passwordChanged) {
@@ -183,9 +205,10 @@ class UserController extends Controller
             return back()->withInput()->with('error', 'Không thể hạ quyền quản trị viên hoạt động cuối cùng.');
         }
         if ($credentialsChanged) {
-            $exceptSessionId = ($actorId > 0 && $actorId === (int) $user->id && ! $roleChanged)
-                ? $request->session()->getId()
-                : null;
+            // Never revoke the acting admin's current session (even when editing another user or own password)
+            $exceptSessionId = ($actorId > 0 && $actorId === (int) $user->id && $roleChanged)
+                ? null
+                : $request->session()->getId();
             app(\App\Services\SessionRevocationService::class)->revoke($user, $exceptSessionId);
         }
 

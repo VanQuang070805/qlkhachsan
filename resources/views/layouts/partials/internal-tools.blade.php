@@ -3,6 +3,7 @@
     $toolUser = $toolUserId ? \App\Models\User::find($toolUserId) : null;
     $toolIsAdmin = $toolUser?->isAdmin() ?? (session('user.role') === 'admin' || session('staff_user.role') === 'admin');
     $toolCanViewRoomSchedule = $toolIsAdmin || ($toolUser?->hasInternalPermission('bp_view_schedule') ?? false);
+    $toolCanCheckInOut = $toolIsAdmin || ($toolUser?->hasInternalPermission('bp_checkin_checkout') ?? false);
     $toolCanManageRefunds = $toolIsAdmin || ($toolUser?->hasInternalPermission('tn_refund') ?? false);
     $toolCanViewReports = $toolIsAdmin || ($toolUser?->hasInternalPermission('rp_view_reports') ?? false);
 @endphp
@@ -59,7 +60,9 @@
             @if($toolCanManageRefunds)
                 <a href="{{ route($toolPrefix.'.cancellations') }}"><i class="bi bi-arrow-counterclockwise"></i><span>Hủy phòng &amp; hoàn tiền<small>Danh sách hủy và xử lý hoàn tiền</small></span></a>
             @endif
-            <a href="{{ route($toolPrefix.'.iot') }}"><i class="bi bi-person-bounding-box"></i><span>Face ID &amp; IoT<small>Nhận diện và thiết bị dọn phòng</small></span></a>
+            @if($toolCanCheckInOut)
+                <a href="{{ route($toolPrefix.'.iot') }}"><i class="bi bi-person-bounding-box"></i><span>Face ID &amp; IoT<small>Nhận diện và thiết bị dọn phòng</small></span></a>
+            @endif
             <a href="{{ route($toolPrefix.'.profile') }}"><i class="bi bi-person"></i><span>Hồ sơ cá nhân<small>Thông tin và mật khẩu</small></span></a>
         </div>
     </section>

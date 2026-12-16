@@ -186,23 +186,7 @@ class InternalAuthController extends Controller
 
     private function internalLandingRoute(User $user): string
     {
-        if ($user->isAdmin()) {
-            return route('admin.dashboard');
-        }
-
-        if ($user->hasInternalPermission('rp_view_reports')) {
-            return route('staff.reports');
-        }
-
-        if ($user->hasInternalPermission('bp_view_schedule')) {
-            return route('staff.bookings');
-        }
-
-        if ($user->hasInternalPermission('tn_refund')) {
-            return route('staff.cancellations');
-        }
-
-        return route('staff.profile');
+        return $user->internalLandingRoute();
     }
 
     public function logoutStaff(Request $request)

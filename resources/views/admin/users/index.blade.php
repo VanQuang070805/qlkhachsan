@@ -211,7 +211,7 @@
                 <button type="button" class="btn-close m-0" data-bs-dismiss="modal" aria-label="Đóng" style="font-size: 0.75rem;"></button>
             </div>
 
-            <form action="{{ route('admin.users.store') }}" method="POST" novalidate id="formCreateUser" style="display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden;">
+            <form action="{{ route('admin.users.store') }}" method="POST" autocomplete="off" novalidate id="formCreateUser" style="display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden;">
                 @csrf
                 <div class="modal-body p-4" style="background: #ffffff; flex: 1 1 auto; min-height: 0; overflow-y: auto;">
                     {{-- Subtitle / description --}}
@@ -284,7 +284,7 @@
                                 Mật khẩu khởi tạo <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
-                                <input type="password" name="password" id="modalPassword"
+                                <input type="password" name="password" id="modalPassword" autocomplete="new-password"
                                        class="form-control @error('password') is-invalid @enderror"
                                        placeholder="Tối thiểu 6 ký tự" minlength="6" required
                                        style="border-radius: 10px 0 0 10px; font-size: 0.86rem; border: 1px solid rgba(0,0,0,0.12); border-right: none; height: 42px; background: #ffffff; color: #0f172a;">
@@ -303,7 +303,7 @@
                                 Xác nhận mật khẩu <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
-                                <input type="password" name="password_confirmation" id="modalPasswordConfirm"
+                                <input type="password" name="password_confirmation" id="modalPasswordConfirm" autocomplete="new-password"
                                        class="form-control" placeholder="Nhập lại mật khẩu" required
                                        style="border-radius: 10px 0 0 10px; font-size: 0.86rem; border: 1px solid rgba(0,0,0,0.12); border-right: none; height: 42px; background: #ffffff; color: #0f172a;">
                                 <button class="btn btn-light border eye-btn" type="button" onclick="toggleModalPwd('modalPasswordConfirm', this)" style="border-radius: 0 10px 10px 0; border-color: rgba(0,0,0,0.12) !important; color: #64748b; padding: 0 14px;">

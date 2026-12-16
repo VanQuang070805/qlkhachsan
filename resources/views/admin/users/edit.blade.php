@@ -19,7 +19,7 @@
         <div class="col-lg-7">
             <div class="card shadow-sm">
                 <div class="card-body p-4">
-                    <form action="{{ route('admin.users.update', $user) }}" method="POST" novalidate>
+                    <form action="{{ route('admin.users.update', $user) }}" method="POST" autocomplete="off" novalidate>
                         @csrf
                         @method('PUT')
 
@@ -80,7 +80,7 @@
                                 <small class="text-muted fw-normal">(bỏ trống nếu không đổi)</small>
                             </label>
                             <div class="input-group">
-                                <input type="password" name="password" id="password"
+                                <input type="password" name="password" id="password" autocomplete="new-password"
                                        class="form-control @error('password') is-invalid @enderror"
                                        placeholder="Tối thiểu 6 ký tự" minlength="6">
                                 <button class="btn btn-outline-secondary" type="button" id="togglePwd">
@@ -95,7 +95,7 @@
                         {{-- Confirm Password --}}
                         <div class="mb-4">
                             <label class="form-label fw-semibold">Xác nhận mật khẩu mới</label>
-                            <input type="password" name="password_confirmation"
+                            <input type="password" name="password_confirmation" autocomplete="new-password"
                                    class="form-control" placeholder="Nhập lại mật khẩu mới">
                         </div>
 

@@ -47,11 +47,9 @@ class RoleMiddleware
 
         if (! $user || ! in_array($user->role, $roles, true)) {
             if ($user) {
-                $targetRedirect = match ($user->role) {
-                    'admin' => route('admin.dashboard'),
-                    'receptionist' => route('staff.bookings'),
-                    default => route('home'),
-                };
+                $targetRedirect = in_array($user->role, ['admin', 'receptionist'], true)
+                    ? $user->internalLandingRoute()
+                    : route('home');
 
                 return redirect($targetRedirect)->with('error', 'Tài khoản của bạn không có quyền truy cập trang này.');
             }

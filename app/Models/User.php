@@ -121,6 +121,31 @@ class User extends Authenticatable
         ));
     }
 
+    public function internalLandingRoute(): string
+    {
+        if ($this->isAdmin()) {
+            return route('admin.dashboard');
+        }
+
+        if ($this->hasInternalPermission('rp_view_reports')) {
+            return route('staff.reports');
+        }
+
+        if ($this->hasInternalPermission('bp_view_schedule')) {
+            return route('staff.bookings');
+        }
+
+        if ($this->hasInternalPermission('tn_refund')) {
+            return route('staff.cancellations');
+        }
+
+        if ($this->hasInternalPermission('bp_checkin_checkout')) {
+            return route('staff.iot');
+        }
+
+        return route('staff.profile');
+    }
+
     public function countCustomers(): int
     {
         return self::where('role', 'customer')->count();

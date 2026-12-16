@@ -17,9 +17,7 @@ class GuestMiddleware
             if ($staffId) {
                 $user = User::find($staffId);
                 if ($user && in_array($user->role, ['admin', 'receptionist'], true)) {
-                    $redirect = $user->role === 'admin' ? route('admin.dashboard') : route('staff.bookings');
-
-                    return redirect($redirect);
+                    return redirect($user->internalLandingRoute());
                 }
             }
         } else {

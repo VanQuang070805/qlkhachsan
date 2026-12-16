@@ -135,8 +135,9 @@ class SetContextSessionMiddleware
         if ($portalContext === 'staff') {
             if ($path === '') {
                 $staffId = session('staff_user_id') ?: Auth::guard('staff')->id();
-                return $staffId
-                    ? redirect()->route('staff.bookings')
+                $staffUser = $staffId ? User::find($staffId) : null;
+                return ($staffUser && in_array($staffUser->role, ['admin', 'receptionist'], true) && $staffUser->verified)
+                    ? redirect($staffUser->internalLandingRoute())
                     : redirect()->route('staff.login');
             }
 
