@@ -7,6 +7,7 @@ use App\Models\Amenity;
 use App\Models\Booking;
 use App\Models\Room;
 use App\Models\RoomType;
+use App\Services\CheckInConfig;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -37,8 +38,38 @@ class RoomController extends Controller
         $reservedToday = Booking::reservedRoomIds($today, now('Asia/Ho_Chi_Minh')->addDay()->toDateString());
         $roomTypes = RoomType::query()->withCount('rooms')->with('amenities')->orderBy('type_name')->get();
         $amenities = Amenity::query()->orderBy('amenity_name')->get();
+        $checkInConfig = CheckInConfig::all();
 
-        return view('admin.rooms.index', compact('rooms', 'roomTypes', 'amenities', 'selectedFloor', 'floorCounts', 'availableFloors', 'reservedToday'));
+        return view('admin.rooms.index', compact('rooms', 'roomTypes', 'amenities', 'selectedFloor', 'floorCounts', 'availableFloors', 'reservedToday', 'checkInConfig'));
+    }
+
+    public function updateCheckInConfig(Request $request)
+    {
+        $data = $request->validateWithBag('checkInConfig', [
+            'early_check_in_hour' => ['required', 'integer', 'min:6', 'max:22'],
+            'check_in_hour' => ['required', 'integer', 'min:10', 'max:22', 'gte:early_check_in_hour'],
+            'check_in_cutoff_hour' => ['required', 'integer', 'min:11', 'max:23', 'gt:check_in_hour'],
+        ], [
+            'early_check_in_hour.min' => 'Giờ check-in sớm tối thiểu từ 06:00.',
+            'check_in_hour.min' => 'Giờ check-in tiêu chuẩn tối thiểu từ 10:00.',
+            'check_in_hour.gte' => 'Giờ check-in tiêu chuẩn phải lớn hơn hoặc bằng giờ check-in sớm.',
+            'check_in_cutoff_hour.gt' => 'Giờ chốt nhận phòng (No-show) phải lớn hơn giờ check-in tiêu chuẩn ít nhất 1 giờ.',
+            'check_in_cutoff_hour.max' => 'Giờ chốt nhận phòng tối đa là 23:00.',
+        ]);
+
+        CheckInConfig::save(
+            (int) $data['early_check_in_hour'],
+            (int) $data['check_in_hour'],
+            (int) $data['check_in_cutoff_hour']
+        );
+
+        return redirect()->route('admin.rooms.index')
+            ->with('success', sprintf(
+                'Đã cập nhật giờ nhận phòng: sớm %02d:00 · tiêu chuẩn %02d:00 · chốt nhận phòng %02d:00.',
+                $data['early_check_in_hour'],
+                $data['check_in_hour'],
+                $data['check_in_cutoff_hour']
+            ));
     }
 
     public function storeRoom(Request $request)

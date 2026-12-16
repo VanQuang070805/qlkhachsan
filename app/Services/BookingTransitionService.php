@@ -16,17 +16,25 @@ class BookingTransitionService
             $booking = Booking::with('rooms')->lockForUpdate()->findOrFail($bookingId);
             if ($booking->status !== 'confirmed') throw new DomainException('Booking phải ở trạng thái đã xác nhận.');
             $now = now('Asia/Ho_Chi_Minh');
+            $earlyHour = CheckInConfig::earlyCheckInHour();
+            $checkInHour = CheckInConfig::checkInHour();
+            $cutoffHour = CheckInConfig::cutoffHour();
+            $earlyLabel = CheckInConfig::earlyCheckInTimeLabel();
+            $checkInLabel = CheckInConfig::checkInTimeLabel();
+            $cutoffLabel = CheckInConfig::cutoffTimeLabel();
+
             if ($booking->check_in->toDateString() !== $now->toDateString()) {
                 throw new DomainException('Booking chưa đến ngày nhận phòng.');
             }
-            if ($allowEarlyCheckIn && $now->hour < 12) {
-                throw new DomainException('Chỉ hỗ trợ check-in sớm từ 12:00 đến 13:59 ngày nhận phòng.');
+            if ($allowEarlyCheckIn && $now->hour < $earlyHour) {
+                $earlyEnd = sprintf('%02d:59', max($earlyHour, $checkInHour - 1));
+                throw new DomainException("Chỉ hỗ trợ check-in sớm từ {$earlyLabel} đến {$earlyEnd} ngày nhận phòng.");
             }
-            if (! $allowEarlyCheckIn && $now->hour < 14) {
-                throw new DomainException('Chưa đến giờ nhận phòng (14:00).');
+            if (! $allowEarlyCheckIn && $now->hour < $checkInHour) {
+                throw new DomainException("Chưa đến giờ nhận phòng ({$checkInLabel}).");
             }
-            if ($now->hour >= 18) {
-                throw new DomainException('Đã quá 18:00, booking chưa nhận phòng đã tự hủy.');
+            if ($now->hour >= $cutoffHour) {
+                throw new DomainException("Đã quá {$cutoffLabel}, booking chưa nhận phòng đã tự hủy.");
             }
             if ($booking->payment_method !== 'cash' && !$booking->isPaid()) {
                 throw new DomainException('Booking trực tuyến chưa thanh toán tiền cọc.');

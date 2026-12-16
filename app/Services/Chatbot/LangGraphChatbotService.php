@@ -113,10 +113,13 @@ class LangGraphChatbotService
     {
         $lines = [];
         $now = now('Asia/Ho_Chi_Minh');
-        $after18 = (int) $now->format('H') >= 18;
-        $lines[] = 'Thời điểm thực tế tại Hà Nội: '.$now->format('H:i d/m/Y').' ('.($after18
-            ? 'Đã qua 18:00 nên khách đặt mới lúc này chỉ có thể chọn ngày nhận phòng từ ngày mai trở đi'
-            : 'Khung nhận phòng hôm nay mở từ 14:00 đến trước 18:00').').';
+        $cutoffHour = \App\Services\CheckInConfig::cutoffHour();
+        $checkInLabel = \App\Services\CheckInConfig::checkInTimeLabel();
+        $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
+        $afterCutoff = (int) $now->format('H') >= $cutoffHour;
+        $lines[] = 'Thời điểm thực tế tại Hà Nội: '.$now->format('H:i d/m/Y').' ('.($afterCutoff
+            ? "Đã qua {$cutoffLabel} nên khách đặt mới lúc này chỉ có thể chọn ngày nhận phòng từ ngày mai trở đi"
+            : "Khung nhận phòng hôm nay mở từ {$checkInLabel} đến trước {$cutoffLabel}").').';
 
         $customerId = (int) $request->session()->get('customer_user_id', 0);
         $user = $customerId > 0 ? User::where('role', 'customer')->find($customerId) : null;
@@ -255,8 +258,10 @@ class LangGraphChatbotService
             }
         }
 
+        $cutoffHour = \App\Services\CheckInConfig::cutoffHour();
+        $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
         $hasExplicitDates = $checkIn instanceof Carbon && $checkOut instanceof Carbon && $checkOut->gt($checkIn);
-        $effectiveIn = $hasExplicitDates ? $checkIn : ($now->hour >= 18 ? $today->copy()->addDay() : $today->copy());
+        $effectiveIn = $hasExplicitDates ? $checkIn : ($now->hour >= $cutoffHour ? $today->copy()->addDay() : $today->copy());
         $effectiveOut = $hasExplicitDates ? $checkOut : $effectiveIn->copy()->addDay();
         $nights = max(1, min(30, (int) $effectiveIn->diffInDays($effectiveOut)));
 
@@ -331,10 +336,10 @@ class LangGraphChatbotService
                 : ($adults !== null ? "{$adults} người lớn".($children ? ", {$children} trẻ em" : '') : "{$totalGuests} khách"))
             : ($lang === 'en' ? 'unspecified guest count' : 'chưa giới hạn số khách');
 
-        $after18Note = ($effectiveIn->isSameDay($today) && $now->hour >= 18)
+        $after18Note = ($effectiveIn->isSameDay($today) && $now->hour >= $cutoffHour)
             ? ($lang === 'en'
-                ? ' (Note: it is past 18:00 so same-day online check-in is closed; earliest online check-in is tomorrow)'
-                : ' (Lưu ý: hiện đã qua 18:00 nên khung nhận phòng hôm nay đã đóng; khách đặt trực tuyến lúc này vui lòng chọn nhận phòng từ ngày mai)')
+                ? " (Note: it is past {$cutoffLabel} so same-day online check-in is closed; earliest online check-in is tomorrow)"
+                : " (Lưu ý: hiện đã qua {$cutoffLabel} nên khung nhận phòng hôm nay đã đóng; khách đặt trực tuyến lúc này vui lòng chọn nhận phòng từ ngày mai)")
             : '';
 
         $realityBlock = sprintf(

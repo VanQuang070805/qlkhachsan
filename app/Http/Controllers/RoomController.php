@@ -19,10 +19,9 @@ class RoomController extends Controller
     public function index(Request $request)
     {
         $now = now('Asia/Ho_Chi_Minh');
-        $earliestCheckIn = $now->copy()->startOfDay();
-        if ($now->hour >= 18) {
-            $earliestCheckIn->addDay();
-        }
+        $cutoffHour = \App\Services\CheckInConfig::cutoffHour();
+        $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
+        $earliestCheckIn = \App\Services\CheckInConfig::earliestCheckInDate($now);
 
         $searchSubmitted = $request->boolean('search');
         $filters = [];
@@ -49,8 +48,8 @@ class RoomController extends Controller
         $checkIn = $filters['check_in'] ?? $earliestCheckIn->toDateString();
         $checkOut = $filters['check_out'] ?? $earliestCheckIn->copy()->addDay()->toDateString();
         if ($searchSubmitted && $checkIn < $earliestCheckIn->toDateString()) {
-            $msg = $now->hour >= 18
-                ? 'Từ 18:00, vui lòng chọn ngày nhận phòng từ ngày mai.'
+            $msg = $now->hour >= $cutoffHour
+                ? "Từ {$cutoffLabel}, vui lòng chọn ngày nhận phòng từ ngày mai."
                 : 'Ngày nhận phòng không thể ở trong quá khứ.';
             if ($request->expectsJson()) {
                 throw ValidationException::withMessages(['check_in' => $msg]);
@@ -152,9 +151,10 @@ class RoomController extends Controller
                 ->with('error', $validator->errors()->first());
         }
 
-        $earliestCheckIn = now('Asia/Ho_Chi_Minh')->hour >= 18 ? now('Asia/Ho_Chi_Minh')->addDay()->toDateString() : now('Asia/Ho_Chi_Minh')->toDateString();
+        $earliestCheckIn = \App\Services\CheckInConfig::earliestCheckInDate()->toDateString();
         if ($request->check_in < $earliestCheckIn) {
-            $msg = 'Từ 18:00, vui lòng chọn ngày nhận phòng từ ngày mai.';
+            $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
+            $msg = "Từ {$cutoffLabel}, vui lòng chọn ngày nhận phòng từ ngày mai.";
             if ($request->expectsJson()) {
                 throw ValidationException::withMessages(['check_in' => $msg]);
             }
@@ -243,9 +243,10 @@ class RoomController extends Controller
                 ->with('error', $validator->errors()->first());
         }
 
-        $earliestCheckIn = now('Asia/Ho_Chi_Minh')->hour >= 18 ? now('Asia/Ho_Chi_Minh')->addDay()->toDateString() : now('Asia/Ho_Chi_Minh')->toDateString();
+        $earliestCheckIn = \App\Services\CheckInConfig::earliestCheckInDate()->toDateString();
         if ($request->filled('check_in') && $request->check_in < $earliestCheckIn) {
-            $msg = 'Từ 18:00, vui lòng chọn ngày nhận phòng từ ngày mai.';
+            $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
+            $msg = "Từ {$cutoffLabel}, vui lòng chọn ngày nhận phòng từ ngày mai.";
             if ($request->expectsJson()) {
                 throw ValidationException::withMessages(['check_in' => $msg]);
             }

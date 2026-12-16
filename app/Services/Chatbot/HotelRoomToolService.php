@@ -84,8 +84,10 @@ class HotelRoomToolService
             return ['error' => collect($e->errors())->flatten()->first()];
         }
 
-        if ($data['check_in'] === now('Asia/Ho_Chi_Minh')->toDateString() && now('Asia/Ho_Chi_Minh')->hour >= 18) {
-            return ['error' => 'Từ 18:00 không thể nhận phòng trong ngày hôm nay. Giờ nhận phòng từ 14:00 đến trước 18:00.'];
+        if ($data['check_in'] === now('Asia/Ho_Chi_Minh')->toDateString() && \App\Services\CheckInConfig::isPastCutoff()) {
+            $checkInLabel = \App\Services\CheckInConfig::checkInTimeLabel();
+            $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
+            return ['error' => "Từ {$cutoffLabel} không thể nhận phòng trong ngày hôm nay. Giờ nhận phòng từ {$checkInLabel} đến trước {$cutoffLabel}."];
         }
 
         $availabilityVersion = $this->versions->availabilityVersion();

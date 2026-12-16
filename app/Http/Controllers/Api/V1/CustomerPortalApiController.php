@@ -403,8 +403,10 @@ class CustomerPortalApiController extends ApiController
                 'customer_phone' => ['Vui lòng nhập số điện thoại 10 chữ số.'],
             ]);
         }
-        if ($data['check_in'] === now('Asia/Ho_Chi_Minh')->toDateString() && now('Asia/Ho_Chi_Minh')->hour >= 18) {
-            return $this->fail('CHECKIN_WINDOW_CLOSED', 'Từ 18:00, ngày nhận phòng sớm nhất là ngày mai. Giờ nhận phòng từ 14:00 đến trước 18:00.', 422);
+        if ($data['check_in'] === now('Asia/Ho_Chi_Minh')->toDateString() && \App\Services\CheckInConfig::isPastCutoff()) {
+            $checkInLabel = \App\Services\CheckInConfig::checkInTimeLabel();
+            $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
+            return $this->fail('CHECKIN_WINDOW_CLOSED', "Từ {$cutoffLabel}, ngày nhận phòng sớm nhất là ngày mai. Giờ nhận phòng từ {$checkInLabel} đến trước {$cutoffLabel}.", 422);
         }
         try {
             \App\Support\StayDates::validate($data['check_in'], $data['check_out']);

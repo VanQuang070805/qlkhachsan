@@ -297,7 +297,8 @@ class Booking extends Model
         $reasonLower = mb_strtolower(trim((string) $this->cancellation_reason), 'UTF-8');
 
         if (str_contains($reasonLower, 'không đến nhận phòng') || str_contains($reasonLower, 'no-show')) {
-            return 'Khách không đến nhận phòng trước 18:00 ngày '.$checkIn->format('d/m/Y').' nên đơn bị hủy tự động và không hoàn tiền cọc theo quy định.';
+            $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
+            return 'Khách không đến nhận phòng trước '.$cutoffLabel.' ngày '.$checkIn->format('d/m/Y').' nên đơn bị hủy tự động và không hoàn tiền cọc theo quy định.';
         }
 
         $paidAmount = $this->successfulPaymentAmount();

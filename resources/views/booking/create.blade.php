@@ -137,16 +137,20 @@
                                     <div style="width: 38px; height: 38px; border-radius: 10px; background: #eff6ff; color: var(--apple-blue); display: flex; align-items: center; justify-content: center; font-size: 18px;">
                                         <i class="bi bi-clock-history"></i>
                                     </div>
+                                    @php
+                                        $cfgCheckInLabel = \App\Services\CheckInConfig::checkInTimeLabel();
+                                        $cfgCutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
+                                    @endphp
                                     <div>
-                                    <strong style="display: block; font-size: 15px; font-weight: 700; color: #0f172a;">14:00 - trước 18:00</strong>
-                                        <span class="text-slate-600" style="font-size: 12px;">Quá 18:00 chưa nhận phòng, đơn đặt sẽ tự động hủy</span>
+                                    <strong style="display: block; font-size: 15px; font-weight: 700; color: #0f172a;">{{ $cfgCheckInLabel }} - trước {{ $cfgCutoffLabel }}</strong>
+                                        <span class="text-slate-600" style="font-size: 12px;">Quá {{ $cfgCutoffLabel }} chưa nhận phòng, đơn đặt sẽ tự động hủy</span>
                                     </div>
                                 </div>
                                 <span class="badge bg-white text-slate-700 border border-slate-200 rounded-pill px-3 py-1.5" style="font-size: 12px; font-weight: 600;">
                                     <i class="bi bi-check2 text-emerald-600 me-1"></i> Mặc định
                                 </span>
                             </div>
-                            <input type="hidden" name="arrival_time" id="arrivalTimeInput" value="14:00 - 18:00">
+                            <input type="hidden" name="arrival_time" id="arrivalTimeInput" value="{{ $cfgCheckInLabel }} - {{ $cfgCutoffLabel }}">
                             <input type="hidden" name="special_requests" value="">
                         </div>
 

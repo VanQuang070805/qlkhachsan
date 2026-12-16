@@ -667,10 +667,11 @@ class ReceptionController extends Controller
             ], 422);
         }
 
-        if ($data['walkin_type'] === 'hold' && $now->hour >= 18) {
+        if ($data['walkin_type'] === 'hold' && \App\Services\CheckInConfig::isPastCutoff($now)) {
+            $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
             return response()->json([
                 'success' => false,
-                'message' => 'Sau 18:00 không thể tạo đơn giữ phòng chờ nhận trong ngày. Vui lòng chọn nhận phòng ngay.',
+                'message' => "Sau {$cutoffLabel} không thể tạo đơn giữ phòng chờ nhận trong ngày. Vui lòng chọn nhận phòng ngay.",
             ], 422);
         }
 

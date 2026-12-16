@@ -1058,8 +1058,29 @@ class AdminManagementTest extends TestCase
 
         $this->asInternal($admin)->get(route('admin.rooms.index', ['floor' => 2]))
             ->assertOk()
-            ->assertSee('new-room-floor-error')
+            ->assertDontSee('Thêm phòng mới')
+            ->assertSee('checkInConfigModal', false);
+
+        // Verify check-in config validation & modal auto-reopen on error
+        $this->asInternal($admin)->patch(route('admin.settings.checkin.update'), [
+            'early_check_in_hour' => 12,
+            'check_in_hour' => 15,
+            'check_in_cutoff_hour' => 15,
+        ])->assertSessionHasErrorsIn('checkInConfig', 'check_in_cutoff_hour');
+
+        $this->asInternal($admin)->get(route('admin.rooms.index', ['floor' => 2]))
+            ->assertOk()
             ->assertSee('bootstrap.Modal.getOrCreateInstance');
+
+        $this->asInternal($admin)->patch(route('admin.settings.checkin.update'), [
+            'early_check_in_hour' => 11,
+            'check_in_hour' => 13,
+            'check_in_cutoff_hour' => 20,
+        ])->assertRedirect(route('admin.rooms.index'))->assertSessionHas('success');
+
+        $this->assertSame(11, \App\Services\CheckInConfig::earlyCheckInHour());
+        $this->assertSame(13, \App\Services\CheckInConfig::checkInHour());
+        $this->assertSame(20, \App\Services\CheckInConfig::cutoffHour());
 
         $this->assertDatabaseMissing('rooms', ['room_number' => 'QA-F11']);
     }

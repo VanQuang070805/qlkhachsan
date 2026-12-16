@@ -132,8 +132,9 @@ class BookingScheduleController extends Controller
 
             if (! $isStructurallyLocked && ! $lockedBooking->isPaid() && $lockedBooking->successfulPaymentAmount() <= 0) {
                 $nowVn = now('Asia/Ho_Chi_Minh');
-                if ($validated['check_in'] === $nowVn->toDateString() && $nowVn->hour >= 18) {
-                    throw ValidationException::withMessages(['check_in' => 'Sau 18:00 không thể dời ngày nhận phòng về hôm nay.']);
+                if ($validated['check_in'] === $nowVn->toDateString() && \App\Services\CheckInConfig::isPastCutoff($nowVn)) {
+                    $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
+                    throw ValidationException::withMessages(['check_in' => "Sau {$cutoffLabel} không thể dời ngày nhận phòng về hôm nay."]);
                 }
 
                 $rooms = Room::with('roomType')

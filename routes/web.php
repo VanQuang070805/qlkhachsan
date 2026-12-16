@@ -223,6 +223,8 @@ Route::middleware(['auth.custom', 'role:admin'])->prefix('admin')->name('admin.'
     Route::delete('/price-settings/{id}',   [AdminController::class, 'priceSettingsDelete'])->name('price-settings.delete');
     Route::patch('/room-types/{roomType}/price', [AdminController::class, 'updateRoomTypePrice'])
         ->name('room-types.price.update');
+    Route::patch('/settings/checkin', [AdminRoomController::class, 'updateCheckInConfig'])
+        ->name('settings.checkin.update');
 
     // Quản lý người dùng & Phân quyền (RBAC)
     Route::resource('users', UserController::class)->except(['show']);

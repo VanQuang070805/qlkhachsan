@@ -12,11 +12,7 @@ class HomeController extends Controller
 {
     public function index()
     {
-        $checkIn = now('Asia/Ho_Chi_Minh');
-        if ($checkIn->hour >= 18) {
-            $checkIn->addDay();
-        }
-        $checkIn = $checkIn->toDateString();
+        $checkIn = \App\Services\CheckInConfig::earliestCheckInDate()->toDateString();
         $checkOut = \Carbon\Carbon::parse($checkIn)->addDay()->toDateString();
         $reservedRoomIds = Booking::reservedRoomIds($checkIn, $checkOut)->all();
 

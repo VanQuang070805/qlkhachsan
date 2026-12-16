@@ -631,11 +631,11 @@
             <a class="btn-room-action btn-room-action--secondary" href="{{ route('admin.price-settings.index') }}">
                 <i class="bi bi-calendar2-range"></i> <span>Điều chỉnh giá theo dịp</span>
             </a>
-            <button class="btn-room-action btn-room-action--ghost" type="button" data-bs-toggle="modal" data-bs-target="#addRoomTypeModal">
-                <i class="bi bi-tags"></i> <span>Thêm hạng phòng</span>
+            <button class="btn-room-action btn-room-action--ghost" type="button" data-bs-toggle="modal" data-bs-target="#checkInConfigModal">
+                <i class="bi bi-clock"></i> <span>Giờ check-in ({{ sprintf('%02d:00', $checkInConfig['check_in_hour'] ?? 14) }}–{{ sprintf('%02d:00', $checkInConfig['check_in_cutoff_hour'] ?? 18) }})</span>
             </button>
-            <button class="btn-room-action btn-room-action--primary" type="button" data-bs-toggle="modal" data-bs-target="#addRoomModal">
-                <i class="bi bi-plus-lg"></i> <span>Thêm phòng mới</span>
+            <button class="btn-room-action btn-room-action--primary" type="button" data-bs-toggle="modal" data-bs-target="#addRoomTypeModal">
+                <i class="bi bi-tags"></i> <span>Thêm hạng phòng</span>
             </button>
         </div>
     </header>
@@ -714,48 +714,60 @@
         </div>
     @endforeach
 
-    <div class="modal fade room-modal" id="addRoomModal" tabindex="-1" aria-labelledby="addRoomModalTitle" aria-hidden="true">
+    <div class="modal fade room-modal" id="checkInConfigModal" tabindex="-1" aria-labelledby="checkInConfigModalTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
-                <form action="{{ route('admin.rooms.store') }}" method="POST">
+                <form action="{{ route('admin.settings.checkin.update') }}" method="POST">
                     @csrf
+                    @method('PATCH')
                     <div class="room-modal__head">
                         <div class="room-modal__lights macos-traffic-lights" aria-hidden="true"><span class="ctrl-dot ctrl-red"></span><span class="ctrl-dot ctrl-yellow"></span><span class="ctrl-dot ctrl-green"></span></div>
-                        <h2 id="addRoomModalTitle">Thêm phòng mới</h2>
-                        <button class="room-modal__close" type="button" data-bs-dismiss="modal" aria-label="Đóng popup thêm phòng"><span aria-hidden="true">×</span></button>
+                        <h2 id="checkInConfigModalTitle">Cấu hình giờ nhận phòng (Check-in)</h2>
+                        <button class="room-modal__close" type="button" data-bs-dismiss="modal" aria-label="Đóng popup cấu hình giờ nhận phòng"><span aria-hidden="true">×</span></button>
                     </div>
                     <div class="room-modal__body">
                         @php
-                            $hasAddRoomErrors = $errors->getBag('addRoom')->any();
-                            $addRoomNumberValue = $hasAddRoomErrors ? old('room_number') : '';
-                            $addRoomTypeValue = $hasAddRoomErrors ? (string) old('room_type_id') : '';
-                            $addRoomFloorValue = (int) ($hasAddRoomErrors ? old('floor', $selectedFloor) : $selectedFloor);
+                            $hasCheckInErrors = $errors->getBag('checkInConfig')->any();
+                            $earlyHourVal = (int) ($hasCheckInErrors ? old('early_check_in_hour', $checkInConfig['early_check_in_hour'] ?? 12) : ($checkInConfig['early_check_in_hour'] ?? 12));
+                            $checkInHourVal = (int) ($hasCheckInErrors ? old('check_in_hour', $checkInConfig['check_in_hour'] ?? 14) : ($checkInConfig['check_in_hour'] ?? 14));
+                            $cutoffHourVal = (int) ($hasCheckInErrors ? old('check_in_cutoff_hour', $checkInConfig['check_in_cutoff_hour'] ?? 18) : ($checkInConfig['check_in_cutoff_hour'] ?? 18));
                         @endphp
-                        <div class="room-form-grid" style="grid-template-columns:1fr 1fr">
+                        <p class="text-muted small mb-3" style="line-height: 1.5;">
+                            Thay đổi tại đây áp dụng đồng bộ cho đặt phòng trực tuyến, check-in tại quầy, mã QR và tự động hủy No-show. Ràng buộc: <strong>Check-in sớm ≤ Check-in chuẩn &lt; Giờ chốt nhận phòng</strong>.
+                        </p>
+                        <div class="room-form-grid" style="grid-template-columns:1fr">
                             <div class="room-field">
-                                <label for="room-number-new">Số phòng</label>
-                                <input id="room-number-new" name="room_number" inputmode="numeric" pattern="[0-9]*" maxlength="4" data-digits-only value="{{ $addRoomNumberValue }}" data-room-number-input required @if($errors->getBag('addRoom')->has('room_number')) aria-invalid="true" aria-describedby="new-room-number-error" @endif>
-                                @error('room_number', 'addRoom')<span class="room-field-error" id="new-room-number-error" role="alert">{{ $message }}</span>@enderror
+                                <label for="early-checkin-hour">Giờ hỗ trợ check-in sớm</label>
+                                <select id="early-checkin-hour" name="early_check_in_hour" required>
+                                    @for($h = 6; $h <= 22; $h++)
+                                        <option value="{{ $h }}" @selected($earlyHourVal === $h)>{{ sprintf('%02d:00', $h) }}</option>
+                                    @endfor
+                                </select>
+                                @error('early_check_in_hour', 'checkInConfig')<span class="room-field-error" role="alert">{{ $message }}</span>@enderror
                             </div>
                             <div class="room-field">
-                                <label for="room-type-new">Hạng phòng</label>
-                                <select id="room-type-new" name="room_type_id" required @if($errors->getBag('addRoom')->has('room_type_id')) aria-invalid="true" aria-describedby="new-room-type-error" @endif>
-                                    @foreach($roomTypes as $type)<option value="{{ $type->id }}" @selected($addRoomTypeValue === (string) $type->id)>{{ $type->type_name }}</option>@endforeach
+                                <label for="standard-checkin-hour">Giờ nhận phòng tiêu chuẩn</label>
+                                <select id="standard-checkin-hour" name="check_in_hour" required>
+                                    @for($h = 10; $h <= 22; $h++)
+                                        <option value="{{ $h }}" @selected($checkInHourVal === $h)>{{ sprintf('%02d:00', $h) }}</option>
+                                    @endfor
                                 </select>
-                                @error('room_type_id', 'addRoom')<span class="room-field-error" id="new-room-type-error" role="alert">{{ $message }}</span>@enderror
+                                @error('check_in_hour', 'checkInConfig')<span class="room-field-error" role="alert">{{ $message }}</span>@enderror
                             </div>
                             <div class="room-field">
-                                <label for="room-floor-new">Tầng</label>
-                                <select id="room-floor-new" name="floor" data-room-floor-select required @if($errors->getBag('addRoom')->has('floor')) aria-invalid="true" aria-describedby="new-room-floor-error" @endif>
-                                    @for($floor = 1; $floor <= 10; $floor++)<option value="{{ $floor }}" @selected($addRoomFloorValue === $floor)>Tầng {{ $floor }}</option>@endfor
+                                <label for="cutoff-checkin-hour">Giờ chốt nhận phòng trong ngày (tự hủy No-show)</label>
+                                <select id="cutoff-checkin-hour" name="check_in_cutoff_hour" required>
+                                    @for($h = 11; $h <= 23; $h++)
+                                        <option value="{{ $h }}" @selected($cutoffHourVal === $h)>{{ sprintf('%02d:00', $h) }}</option>
+                                    @endfor
                                 </select>
-                                @error('floor', 'addRoom')<span class="room-field-error" id="new-room-floor-error" role="alert">{{ $message }}</span>@enderror
+                                @error('check_in_cutoff_hour', 'checkInConfig')<span class="room-field-error" role="alert">{{ $message }}</span>@enderror
                             </div>
                         </div>
                     </div>
                     <div class="room-modal__footer">
                         <button class="btn btn-light border" type="button" data-bs-dismiss="modal">Hủy</button>
-                        <button class="room-submit" type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Thêm phòng</button>
+                        <button class="room-submit" type="submit"><i class="bi bi-check2-circle" aria-hidden="true"></i> Lưu cấu hình</button>
                     </div>
                 </form>
             </div>
@@ -1236,8 +1248,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    @if($errors->getBag('addRoom')->any())
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('addRoomModal')).show();
+    @if($errors->getBag('checkInConfig')->any())
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('checkInConfigModal')).show();
     @endif
     @if($errors->getBag('addRoomType')->any())
         bootstrap.Modal.getOrCreateInstance(document.getElementById('addRoomTypeModal')).show();

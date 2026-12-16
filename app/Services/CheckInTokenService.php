@@ -30,7 +30,8 @@ class CheckInTokenService
         }
 
         $now = Carbon::now('Asia/Ho_Chi_Minh');
-        $checkInDeadline = Carbon::parse($booking->check_in->toDateString().' 18:00:00', 'Asia/Ho_Chi_Minh');
+        $cutoffTime = sprintf('%02d:00:00', CheckInConfig::cutoffHour());
+        $checkInDeadline = Carbon::parse($booking->check_in->toDateString().' '.$cutoffTime, 'Asia/Ho_Chi_Minh');
         $checkOutEnd = Carbon::parse($booking->check_out->toDateString(), 'Asia/Ho_Chi_Minh')->endOfDay();
 
         return $now->lt($checkInDeadline) && $now->lte($checkOutEnd);

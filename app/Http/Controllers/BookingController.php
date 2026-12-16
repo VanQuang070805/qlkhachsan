@@ -49,12 +49,12 @@ class BookingController extends Controller
         $adults    = (int) $request->input('adults', 1);
         $children  = (int) $request->input('children', 0);
 
-        $earliestCheckIn = now('Asia/Ho_Chi_Minh')->hour >= 18
-            ? now('Asia/Ho_Chi_Minh')->addDay()->toDateString()
-            : now('Asia/Ho_Chi_Minh')->toDateString();
+        $earliestCheckIn = \App\Services\CheckInConfig::earliestCheckInDate()->toDateString();
         if ($checkIn < $earliestCheckIn) {
+            $checkInLabel = \App\Services\CheckInConfig::checkInTimeLabel();
+            $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
             return redirect()->route('rooms.index')
-                ->with('error', 'Từ 18:00, ngày nhận phòng sớm nhất là ngày mai. Giờ nhận phòng từ 14:00 đến trước 18:00.');
+                ->with('error', "Từ {$cutoffLabel}, ngày nhận phòng sớm nhất là ngày mai. Giờ nhận phòng từ {$checkInLabel} đến trước {$cutoffLabel}.");
         }
 
         if (empty($roomIds) || !$checkIn || !$checkOut) {
@@ -122,9 +122,7 @@ class BookingController extends Controller
      */
     public function store(Request $request)
     {
-        $earliestCheckIn = now('Asia/Ho_Chi_Minh')->hour >= 18
-            ? now('Asia/Ho_Chi_Minh')->addDay()->toDateString()
-            : now('Asia/Ho_Chi_Minh')->toDateString();
+        $earliestCheckIn = \App\Services\CheckInConfig::earliestCheckInDate()->toDateString();
         $validated = $request->validate([
             'booking_id'     => 'nullable|integer|min:1',
             'room_ids'       => 'required|array|min:1|max:25',
@@ -139,8 +137,10 @@ class BookingController extends Controller
         ]);
 
         if ($validated['check_in'] < $earliestCheckIn) {
+            $checkInLabel = \App\Services\CheckInConfig::checkInTimeLabel();
+            $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
             return back()->withInput()->withErrors([
-                'check_in' => 'Từ 18:00, ngày nhận phòng sớm nhất là ngày mai. Giờ nhận phòng từ 14:00 đến trước 18:00.',
+                'check_in' => "Từ {$cutoffLabel}, ngày nhận phòng sớm nhất là ngày mai. Giờ nhận phòng từ {$checkInLabel} đến trước {$cutoffLabel}.",
             ]);
         }
 

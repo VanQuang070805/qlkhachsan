@@ -799,7 +799,12 @@
         <div class="bd-summary-item">
             <span class="bd-summary-label"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Nhận phòng</span>
             <strong class="bd-summary-value">{{ $booking->check_in?->format('d/m/Y') }}</strong>
-            <span class="bd-summary-caption">Từ 14:00 (check-in sớm 12:00 - 13:59)</span>
+            @php
+                $cfgCheckIn = \App\Services\CheckInConfig::checkInTimeLabel();
+                $cfgEarly = \App\Services\CheckInConfig::earlyCheckInTimeLabel();
+                $cfgEarlyEnd = sprintf('%02d:59', max(\App\Services\CheckInConfig::earlyCheckInHour(), \App\Services\CheckInConfig::checkInHour() - 1));
+            @endphp
+            <span class="bd-summary-caption">Từ {{ $cfgCheckIn }} (check-in sớm {{ $cfgEarly }} - {{ $cfgEarlyEnd }})</span>
         </div>
         <div class="bd-summary-item">
             <span class="bd-summary-label"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Trả phòng</span>

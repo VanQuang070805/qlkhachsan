@@ -96,8 +96,9 @@ class StaffPortalApiController extends ApiController
         }
 
         $data = $validator->validated();
-        if ($data['check_in'] === now('Asia/Ho_Chi_Minh')->toDateString() && now('Asia/Ho_Chi_Minh')->hour >= 18) {
-            return $this->fail('CHECKIN_WINDOW_CLOSED', 'Sau 18:00 không thể tạo đơn giữ phòng chờ nhận trong ngày.', 422);
+        if ($data['check_in'] === now('Asia/Ho_Chi_Minh')->toDateString() && \App\Services\CheckInConfig::isPastCutoff()) {
+            $cutoffLabel = \App\Services\CheckInConfig::cutoffTimeLabel();
+            return $this->fail('CHECKIN_WINDOW_CLOSED', "Sau {$cutoffLabel} không thể tạo đơn giữ phòng chờ nhận trong ngày.", 422);
         }
         try {
             StayDates::validate($data['check_in'], $data['check_out']);
