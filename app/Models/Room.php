@@ -47,9 +47,11 @@ class Room extends Model
     }
 
     /**
-     * Trạng thái vật lý hôm nay (occupied / cleaning / overdue) chỉ chặn nhận phòng ngay trong ngày hôm nay.
-     * Với ngày nhận phòng ở tương lai (> hôm nay), chỉ trạng thái bảo trì (maintenance) mới chặn đặt phòng;
-     * trùng lịch theo ngày được kiểm soát bởi Booking::reservedRoomIds($checkIn, $checkOut).
+     * Phòng đang dọn dẹp (cleaning) vẫn cho phép khách đặt (kể cả nhận phòng hôm nay,
+     * buồng phòng sẽ hoàn tất dọn trước giờ check-in 14:00; lễ tân vẫn cần đánh dấu dọn xong trước khi giao phòng).
+     * Trạng thái occupied / overdue chỉ chặn đặt cho ngày hôm nay;
+     * với ngày nhận phòng tương lai (> hôm nay), chỉ bảo trì (maintenance) mới chặn đặt phòng.
+     * Trùng lịch theo ngày được kiểm soát bởi Booking::reservedRoomIds($checkIn, $checkOut).
      */
     public function isBookableForCheckIn(string $checkIn): bool
     {
@@ -58,7 +60,7 @@ class Room extends Model
             return $this->status !== self::STATUS_MAINTENANCE;
         }
 
-        return $this->status === self::STATUS_AVAILABLE;
+        return in_array($this->status, [self::STATUS_AVAILABLE, self::STATUS_CLEANING], true);
     }
 
     public function scopeBookableForCheckIn($query, string $checkIn)
@@ -68,7 +70,7 @@ class Room extends Model
             return $query->where('status', '!=', self::STATUS_MAINTENANCE);
         }
 
-        return $query->where('status', self::STATUS_AVAILABLE);
+        return $query->whereIn('status', [self::STATUS_AVAILABLE, self::STATUS_CLEANING]);
     }
 
     public function galleryImagePaths(): array
