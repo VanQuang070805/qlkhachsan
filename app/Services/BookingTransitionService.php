@@ -45,7 +45,22 @@ class BookingTransitionService
                 throw new DomainException('Booking chưa được gán phòng để nhận khách.');
             }
             $rooms = Room::whereIn('id', $roomIds)->orderBy('id')->lockForUpdate()->get();
-            if ($rooms->count() !== $roomIds->count() || $rooms->contains(fn ($room) => $room->status !== Room::STATUS_AVAILABLE)) {
+            if ($rooms->count() !== $roomIds->count()) {
+                throw new DomainException('Một hoặc nhiều phòng không còn tồn tại.');
+            }
+            $occupiedRooms = $rooms->filter(fn ($room) => in_array($room->status, [Room::STATUS_OCCUPIED, Room::STATUS_OVERDUE], true));
+            if ($occupiedRooms->isNotEmpty()) {
+                $numbers = $occupiedRooms->pluck('room_number')->implode(', ');
+                throw new DomainException($allowEarlyCheckIn
+                    ? "Không thể check-in sớm vì phòng {$numbers} hiện đang có khách lưu trú."
+                    : "Không thể nhận phòng vì phòng {$numbers} hiện đang có khách lưu trú.");
+            }
+            $cleaningRooms = $rooms->filter(fn ($room) => $room->status === Room::STATUS_CLEANING);
+            if ($cleaningRooms->isNotEmpty()) {
+                $numbers = $cleaningRooms->pluck('room_number')->implode(', ');
+                throw new DomainException("Phòng {$numbers} đang dọn dẹp, vui lòng đánh dấu đã dọn xong trước khi nhận phòng.");
+            }
+            if ($rooms->contains(fn ($room) => $room->status !== Room::STATUS_AVAILABLE)) {
                 throw new DomainException('Một hoặc nhiều phòng chưa sẵn sàng để nhận khách.');
             }
             if (Booking::reservedRoomIds($booking->check_in->toDateString(), $booking->check_out->toDateString(), $booking->id)
