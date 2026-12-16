@@ -106,9 +106,9 @@ class RoomController extends Controller
             $guestCount = $adults + $children;
             $roomTypes = $roomTypes->filter(fn (RoomType $type) =>
                 $type->available_count > 0
-                && $type->available_count * (int) $type->max_adults >= $adults
-                && ($children === 0 || $type->available_count * (int) $type->max_children >= $children)
-                && $type->available_count * (int) $type->max_guests >= $guestCount
+                && (int) $type->max_adults >= $adults
+                && (int) $type->max_children >= $children
+                && (int) $type->max_guests >= $guestCount
             )->values();
         }
 
@@ -197,9 +197,9 @@ class RoomController extends Controller
             })
             ->filter(fn ($type) =>
                 $type->available_count > 0
-                && $type->available_count * (int) $type->max_adults >= $adults
-                && ($children === 0 || $type->available_count * (int) $type->max_children >= $children)
-                && $type->available_count * (int) $type->max_guests >= $guests
+                && (int) $type->max_adults >= $adults
+                && (int) $type->max_children >= $children
+                && (int) $type->max_guests >= $guests
             )->values();
 
         foreach ($roomTypes as $roomType) {
