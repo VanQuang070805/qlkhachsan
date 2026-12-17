@@ -47,11 +47,11 @@ class RoomController extends Controller
     {
         $data = $request->validateWithBag('checkInConfig', [
             'early_check_in_hour' => ['required', 'integer', 'min:6', 'max:22'],
-            'check_in_hour' => ['required', 'integer', 'min:10', 'max:22', 'gte:early_check_in_hour'],
-            'check_in_cutoff_hour' => ['required', 'integer', 'min:11', 'max:23', 'gt:check_in_hour'],
+            'check_in_hour' => ['required', 'integer', 'min:6', 'max:22', 'gte:early_check_in_hour'],
+            'check_in_cutoff_hour' => ['required', 'integer', 'min:7', 'max:23', 'gt:check_in_hour'],
         ], [
             'early_check_in_hour.min' => 'Giờ check-in sớm tối thiểu từ 06:00.',
-            'check_in_hour.min' => 'Giờ check-in tiêu chuẩn tối thiểu từ 10:00.',
+            'check_in_hour.min' => 'Giờ check-in tiêu chuẩn tối thiểu từ 06:00.',
             'check_in_hour.gte' => 'Giờ check-in tiêu chuẩn phải lớn hơn hoặc bằng giờ check-in sớm.',
             'check_in_cutoff_hour.gt' => 'Giờ chốt nhận phòng (No-show) phải lớn hơn giờ check-in tiêu chuẩn ít nhất 1 giờ.',
             'check_in_cutoff_hour.max' => 'Giờ chốt nhận phòng tối đa là 23:00.',

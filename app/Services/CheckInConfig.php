@@ -39,7 +39,7 @@ class CheckInConfig
             $cutoff = (int) ($rows['check_in_cutoff_hour'] ?? $defaults['check_in_cutoff_hour']);
 
             // Enforce invariants defensively even if DB was edited manually
-            $checkIn = max(10, min(22, $checkIn));
+            $checkIn = max(6, min(22, $checkIn));
             $early = max(6, min($checkIn, $early));
             $cutoff = max($checkIn + 1, min(23, $cutoff));
 

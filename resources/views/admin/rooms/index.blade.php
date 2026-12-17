@@ -748,7 +748,7 @@
                             <div class="room-field">
                                 <label for="standard-checkin-hour">Giờ nhận phòng tiêu chuẩn</label>
                                 <select id="standard-checkin-hour" name="check_in_hour" required>
-                                    @for($h = 10; $h <= 22; $h++)
+                                    @for($h = 6; $h <= 22; $h++)
                                         <option value="{{ $h }}" @selected($checkInHourVal === $h)>{{ sprintf('%02d:00', $h) }}</option>
                                     @endfor
                                 </select>
@@ -757,7 +757,7 @@
                             <div class="room-field">
                                 <label for="cutoff-checkin-hour">Giờ chốt nhận phòng trong ngày (tự hủy No-show)</label>
                                 <select id="cutoff-checkin-hour" name="check_in_cutoff_hour" required>
-                                    @for($h = 11; $h <= 23; $h++)
+                                    @for($h = 7; $h <= 23; $h++)
                                         <option value="{{ $h }}" @selected($cutoffHourVal === $h)>{{ sprintf('%02d:00', $h) }}</option>
                                     @endfor
                                 </select>
