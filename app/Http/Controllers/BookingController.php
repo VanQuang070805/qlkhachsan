@@ -504,7 +504,7 @@ class BookingController extends Controller
     public function checkIn(int $id)
     {
         try {
-            $booking = app(\App\Services\BookingTransitionService::class)->checkIn($id);
+            $booking = app(\App\Services\BookingTransitionService::class)->checkIn($id, true);
             return back()->with('success', "Check-in thành công cho booking #{$booking->id}.");
         } catch (\DomainException $e) {
             return back()->with('error', $e->getMessage());
@@ -606,7 +606,7 @@ class BookingController extends Controller
         }
 
         try {
-            app(\App\Services\BookingTransitionService::class)->checkIn($booking->id);
+            app(\App\Services\BookingTransitionService::class)->checkIn($booking->id, true);
             return response()->json(['success' => true, 'message' => "Check-in phòng {$room->room_number} thành công."]);
         } catch (\DomainException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);

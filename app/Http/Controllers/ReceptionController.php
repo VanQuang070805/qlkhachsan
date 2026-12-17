@@ -479,7 +479,7 @@ class ReceptionController extends Controller
 
                 DB::rollBack();
                 try {
-                    app(\App\Services\BookingTransitionService::class)->checkIn((int) $booking->id);
+                    app(\App\Services\BookingTransitionService::class)->checkIn((int) $booking->id, true);
                     return response()->json(['success' => true, 'message' => 'Nhận phòng thành công!', 'new_status' => 'occupied']);
                 } catch (\DomainException $e) {
                     return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
@@ -927,11 +927,11 @@ class ReceptionController extends Controller
             if ($token !== '') {
                 $tokens = app(\App\Services\CheckInTokenService::class);
                 $bookingId = $tokens->bookingId($token);
-                $booking = app(\App\Services\BookingTransitionService::class)->checkIn($bookingId);
+                $booking = app(\App\Services\BookingTransitionService::class)->checkIn($bookingId, true);
                 $tokens->consume($token);
             } elseif ($rawBookingId !== '' && ctype_digit($rawBookingId) && (int) $rawBookingId > 0) {
                 $bookingId = (int) $rawBookingId;
-                $booking = app(\App\Services\BookingTransitionService::class)->checkIn($bookingId);
+                $booking = app(\App\Services\BookingTransitionService::class)->checkIn($bookingId, true);
             } else {
                 return response()->json([
                     'success' => false,

@@ -206,7 +206,7 @@ class StaffPortalApiController extends ApiController
         }
 
         try {
-            $updated = app(BookingTransitionService::class)->checkIn($booking);
+            $updated = app(BookingTransitionService::class)->checkIn($booking, true);
         } catch (DomainException $e) {
             return $this->fail('BOOKING_STATE_CONFLICT', $e->getMessage(), 409);
         }
